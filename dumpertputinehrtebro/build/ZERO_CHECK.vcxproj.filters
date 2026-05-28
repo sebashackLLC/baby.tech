@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\imina\Desktop\a\SEOwnedDE-x64\dumpertputinehrtebro\build\CMakeFiles\a57467ed8042fb059a1c20d5290a12e5\generate.stamp.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{63B1F459-DFFD-32CE-B5DF-48F861D9F289}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

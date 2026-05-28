@@ -1,0 +1,34 @@
+{
+    "licenses": {
+        "0f3a0a2c-a0dc-4773-aaa6-82aef90b7d28": {
+            "created_by": "ladiesman16",
+            "created_at": "2026-05-27T16:48:14.436226",
+            "expires_at": "2300-03-12T16:48:14.434679",
+            "duration_days": 100000,
+            "used_by": "pig",
+            "used_at": "2026-05-27T16:48:29.595912"
+        },
+        "a6559475-de8a-4bdc-9673-2b7e8f7ff444": {
+            "created_by": "ladiesman16",
+            "created_at": "2026-05-27T16:50:26.875748",
+            "expires_at": "2053-10-12T16:50:26.875275",
+            "duration_days": 10000,
+            "used_by": "nigger",
+            "used_at": "2026-05-27T16:51:00.167558"
+        }
+    },
+    "users": {
+        "pig": {
+            "password": "5906ac361a137e2d286465cd6588ebb5ac3f5ae955001100bc41577c3d751764",
+            "license": "0f3a0a2c-a0dc-4773-aaa6-82aef90b7d28",
+            "discord_id": 1394059216242606133,
+            "registered_at": "2026-05-27T16:48:29.596505"
+        },
+        "nigger": {
+            "password": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
+            "license": "a6559475-de8a-4bdc-9673-2b7e8f7ff444",
+            "discord_id": 1476930173302739016,
+            "registered_at": "2026-05-27T16:51:00.167590"
+        }
+    }
+}

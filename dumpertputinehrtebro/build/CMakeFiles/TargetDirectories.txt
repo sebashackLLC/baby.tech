@@ -1,0 +1,3 @@
+C:/Users/imina/Desktop/a/SEOwnedDE-x64/dumpertputinehrtebro/build/CMakeFiles/dumpertputinehrtebro.dir
+C:/Users/imina/Desktop/a/SEOwnedDE-x64/dumpertputinehrtebro/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/imina/Desktop/a/SEOwnedDE-x64/dumpertputinehrtebro/build/CMakeFiles/ZERO_CHECK.dir
