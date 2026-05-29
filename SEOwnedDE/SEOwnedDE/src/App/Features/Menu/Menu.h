@@ -6,6 +6,8 @@ class CMenu
 {
 private:
 	bool m_bOpen = false;
+	bool m_bMenuOpenTarget = false;
+	float m_flAlpha = 0.0f;
 	bool m_bMenuWindowHovered = false;
 	int m_nCursorX = 0, m_nCursorY = 0;
 

@@ -54,6 +54,7 @@ private:
 	std::vector<Texture_t> m_vecTextures = {};
 	std::vector<GradientRect_t> m_vecGradientRects = {};
 	std::vector<Line_t> m_vecLines = {};
+	float m_flAlphaScale = 1.0f;
 
 public:
 	void String(const CFont &font, int x, int y, Color_t col, short align, const char *str, const ClipRegion_t &clip = {});
@@ -65,6 +66,7 @@ public:
 
 	void Clear();
 	void DrawAll();
+	void SetAlphaScale(float flScale) { m_flAlphaScale = flScale; }
 };
 
 MAKE_SINGLETON_SCOPED(CLateRenderer, LateRender, H)

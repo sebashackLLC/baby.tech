@@ -14,8 +14,10 @@ class CDraw
 {
 	int m_nScreenW = 0, m_nScreenH = 0;
 	VMatrix m_WorldToProjection = {};
+	float m_flAlphaScale = 1.0f;
 
 public:
+	void SetAlphaScale(float flScale) { m_flAlphaScale = flScale; }
 	void UpdateScreenSize();
 	void UpdateW2SMatrix();
 

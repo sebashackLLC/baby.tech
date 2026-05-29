@@ -43,22 +43,40 @@ void CLateRenderer::Clear()
 void CLateRenderer::DrawAll()
 {
 	for (const auto &Texture : m_vecTextures) {
-		I::MatSystemSurface->DrawSetColor(255, 255, 255, 255);
+		I::MatSystemSurface->DrawSetColor(255, 255, 255, static_cast<int>(255.0f * m_flAlphaScale));
 		I::MatSystemSurface->DrawSetTexture(Texture.m_nID);
 		I::MatSystemSurface->DrawTexturedRect(Texture.m_nX, Texture.m_nY, Texture.m_nX + Texture.m_nW, Texture.m_nY + Texture.m_nH);
 	}
 
 	for (const auto &Rect : m_vecRects)
-		H::Draw->Rect(Rect.m_nX, Rect.m_nY, Rect.m_nW, Rect.m_nH, Rect.m_Color);
+	{
+		Color_t col = Rect.m_Color;
+		col.a = static_cast<byte>(col.a * m_flAlphaScale);
+		H::Draw->Rect(Rect.m_nX, Rect.m_nY, Rect.m_nW, Rect.m_nH, col);
+	}
 
 	for (const auto &OutlinedRect : m_vecOutlinedRects)
-		H::Draw->OutlinedRect(OutlinedRect.m_nX, OutlinedRect.m_nY, OutlinedRect.m_nW, OutlinedRect.m_nH, OutlinedRect.m_Color);
+	{
+		Color_t col = OutlinedRect.m_Color;
+		col.a = static_cast<byte>(col.a * m_flAlphaScale);
+		H::Draw->OutlinedRect(OutlinedRect.m_nX, OutlinedRect.m_nY, OutlinedRect.m_nW, OutlinedRect.m_nH, col);
+	}
 
 	for (const auto &Grad : m_vecGradientRects)
-		H::Draw->GradientRect(Grad.m_nX, Grad.m_nY, Grad.m_nW, Grad.m_nH, Grad.m_Color1, Grad.m_Color2, Grad.m_bHorizontal);
+	{
+		Color_t col1 = Grad.m_Color1;
+		col1.a = static_cast<byte>(col1.a * m_flAlphaScale);
+		Color_t col2 = Grad.m_Color2;
+		col2.a = static_cast<byte>(col2.a * m_flAlphaScale);
+		H::Draw->GradientRect(Grad.m_nX, Grad.m_nY, Grad.m_nW, Grad.m_nH, col1, col2, Grad.m_bHorizontal);
+	}
 
 	for (const auto &Line : m_vecLines)
-		H::Draw->Line(Line.m_nX, Line.m_nY, Line.m_nX1, Line.m_nY1, Line.m_Color);
+	{
+		Color_t col = Line.m_Color;
+		col.a = static_cast<byte>(col.a * m_flAlphaScale);
+		H::Draw->Line(Line.m_nX, Line.m_nY, Line.m_nX1, Line.m_nY1, col);
+	}
 
 	for (const auto &String : m_vecStrings)
 	{
@@ -67,7 +85,9 @@ void CLateRenderer::DrawAll()
 			I::MatSystemSurface->SetClippingRect(String.m_Clip.x, String.m_Clip.y, String.m_Clip.x + String.m_Clip.w, String.m_Clip.y + String.m_Clip.h);
 		}
 
-		H::Draw->String(String.m_dwFont, String.m_nX, String.m_nY, String.m_Color, String.m_nAlign, String.m_pwszString);
+		Color_t col = String.m_Color;
+		col.a = static_cast<byte>(col.a * m_flAlphaScale);
+		H::Draw->String(String.m_dwFont, String.m_nX, String.m_nY, col, String.m_nAlign, String.m_pwszString);
 
 		if (String.m_Clip.x)
 			I::MatSystemSurface->DisableClipping(true);

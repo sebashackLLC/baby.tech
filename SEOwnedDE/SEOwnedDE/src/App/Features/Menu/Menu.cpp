@@ -9,6 +9,7 @@
 #include "../MovementRecorder/MovementRecorder.h"
 #include <shellapi.h>
 #include <algorithm>
+#include <chrono>
 
 #define multiselect(label, unique, ...) static std::vector<std::pair<const char *, bool &>> unique##multiselect = __VA_ARGS__; \
 SelectMulti(label, unique##multiselect)
@@ -20,6 +21,14 @@ void CMenu::Drag(int &x, int &y, int w, int h, int offset_y)
 	static bool move = false;
 
 	static bool held = false;
+
+	if (!m_bMenuOpenTarget)
+	{
+		drag = false;
+		move = false;
+		held = false;
+		return;
+	}
 
 	if (!H::Input->IsPressed(VK_LBUTTON) && !H::Input->IsHeld(VK_LBUTTON))
 		held = false;
@@ -55,6 +64,9 @@ void CMenu::Drag(int &x, int &y, int w, int h, int offset_y)
 
 bool CMenu::IsHovered(int x, int y, int w, int h, void *pVar, bool bStrict)
 {
+	if (!m_bMenuOpenTarget)
+		return false;
+
 	//this is pretty ok to use but like.. it can have annoying visual bugs with clicks..
 	/*if (H::Input->IsHeld(VK_LBUTTON))
 		return false;*/
@@ -103,6 +115,9 @@ bool CMenu::IsHovered(int x, int y, int w, int h, void *pVar, bool bStrict)
 
 bool CMenu::IsHoveredSimple(int x, int y, int w, int h)
 {
+	if (!m_bMenuOpenTarget)
+		return false;
+
 	int mx = H::Input->GetMouseX();
 	int my = H::Input->GetMouseY();
 
@@ -688,7 +703,7 @@ bool CMenu::TabButton(const wchar_t *icon, const char *label, bool bActive)
 	I::MatSystemSurface->GetTextSize(H::Fonts->Get(EFonts::Menu).m_dwFont, Utils::ConvertUtf8ToWide(label).c_str(), w_text, h_text);
 	
 	int w_icon = 0, h_icon = 0;
-	bool bAltFont = (icon && icon[0] == L'\u2694');
+	bool bAltFont = (icon && (icon[0] == L'\u2620' || icon[0] == L'\u2694'));
 	auto &iconFont = H::Fonts->Get(bAltFont ? EFonts::MenuIconsAlt : EFonts::MenuIcons);
 	I::MatSystemSurface->GetTextSize(iconFont.m_dwFont, icon, w_icon, h_icon);
 
@@ -1683,7 +1698,7 @@ void CMenu::MainWindow()
 
 	// Rage Tab
 	if (MainTab == EMainTabs::RAGE) flTargetTabX = static_cast<float>(m_nCursorX);
-	if (TabButton(L"\u2694", "Rage", MainTab == EMainTabs::RAGE))
+	if (TabButton(L"\u2620", "Rage", MainTab == EMainTabs::RAGE))
 		MainTab = EMainTabs::RAGE;
 	if (MainTab == EMainTabs::RAGE) flTargetTabW = static_cast<float>(m_nLastButtonW);
 
@@ -4324,7 +4339,8 @@ void CMenu::Snow()
 
 		int nSize = SnowFlake.m_nSize;
 
-		H::Draw->Rect(static_cast<int>(SnowFlake.m_flPosX), static_cast<int>(SnowFlake.m_flPosY), nSize, nSize, { 230, 230, 230, SnowFlake.m_nAlpha });
+		float flEasedAlpha = m_flAlpha * m_flAlpha * (3.0f - 2.0f * m_flAlpha);
+		H::Draw->Rect(static_cast<int>(SnowFlake.m_flPosX), static_cast<int>(SnowFlake.m_flPosY), nSize, nSize, { 230, 230, 230, static_cast<byte>(SnowFlake.m_nAlpha * flEasedAlpha) });
 	}
 }
 
@@ -4366,6 +4382,8 @@ void CMenu::Run()
 	}
 
 	if (!H::Input->IsGameFocused() && m_bOpen) {
+		m_bMenuOpenTarget = false;
+		m_flAlpha = 0.0f;
 		m_bOpen = false;
 		I::MatSystemSurface->SetCursorAlwaysVisible(false);
 		return;
@@ -4394,22 +4412,65 @@ void CMenu::Run()
 	}
 
 	if (H::Input->IsPressed(VK_INSERT) || H::Input->IsPressed(VK_F3))
-		I::MatSystemSurface->SetCursorAlwaysVisible(m_bOpen = !m_bOpen);
+	{
+		m_bMenuOpenTarget = !m_bMenuOpenTarget;
+		if (m_bMenuOpenTarget)
+		{
+			m_bOpen = true;
+			I::MatSystemSurface->SetCursorAlwaysVisible(true);
+		}
+	}
+
+	// Update alpha transition using high-precision real-time delta
+	static auto lastTime = std::chrono::high_resolution_clock::now();
+	auto now = std::chrono::high_resolution_clock::now();
+	float flDelta = std::chrono::duration<float>(now - lastTime).count();
+	lastTime = now;
+
+	// Clamp delta to prevent erratic jumps during load screens or pauses
+	if (flDelta > 0.1f)
+		flDelta = 0.1f;
+
+	const float flTarget = m_bMenuOpenTarget ? 1.0f : 0.0f;
+	const float flSpeed = 1.0f / 0.08f; // SNAPPY: 0.08 seconds transition speed!
+
+	if (m_flAlpha < flTarget)
+	{
+		m_flAlpha = std::min(m_flAlpha + flSpeed * flDelta, flTarget);
+	}
+	else if (m_flAlpha > flTarget)
+	{
+		m_flAlpha = std::max(m_flAlpha - flSpeed * flDelta, flTarget);
+	}
+
+	if (!m_bMenuOpenTarget && m_flAlpha <= 0.0f)
+	{
+		m_bOpen = false;
+		I::MatSystemSurface->SetCursorAlwaysVisible(false);
+	}
 
 	Indicators();
 	DrawBinds();
 
 	if (m_bOpen)
 	{
+		I::MatSystemSurface->UnlockCursor();
+		I::MatSystemSurface->SetCursorAlwaysVisible(true);
+
 		m_bClickConsumed = false;
 
 		H::LateRender->Clear();
+		
+		// Apply premium smoothstep cubic easing for a buttery-smooth organic transition
+		float flEasedAlpha = m_flAlpha * m_flAlpha * (3.0f - 2.0f * m_flAlpha);
+		
+		H::LateRender->SetAlphaScale(flEasedAlpha);
+		H::Draw->SetAlphaScale(flEasedAlpha);
 
 		MainWindow();
 
 		H::LateRender->DrawAll();
-
-
+		H::Draw->SetAlphaScale(1.0f);
 
 		Snow();
 	}

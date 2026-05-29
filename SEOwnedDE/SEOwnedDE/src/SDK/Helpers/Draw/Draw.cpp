@@ -114,7 +114,7 @@ void CDraw::String(const CFont &font, int x, int y, Color_t clr, short pos, cons
 
 	I::MatSystemSurface->DrawSetTextPos(x, y);
 	I::MatSystemSurface->DrawSetTextFont(font.m_dwFont);
-	I::MatSystemSurface->DrawSetTextColor(clr.r, clr.g, clr.b, clr.a);
+	I::MatSystemSurface->DrawSetTextColor(clr.r, clr.g, clr.b, static_cast<int>(clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawPrintText(wstr, int(wcslen(wstr)));
 }
 
@@ -144,40 +144,40 @@ void CDraw::String(const CFont &font, int x, int y, Color_t clr, short pos, cons
 
 	I::MatSystemSurface->DrawSetTextPos(x, y);
 	I::MatSystemSurface->DrawSetTextFont(font.m_dwFont);
-	I::MatSystemSurface->DrawSetTextColor(clr.r, clr.g, clr.b, clr.a);
+	I::MatSystemSurface->DrawSetTextColor(clr.r, clr.g, clr.b, static_cast<int>(clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawPrintText(wstr, int(wcslen(wstr)));
 }
 
 void CDraw::Line(int x, int y, int x1, int y1, Color_t clr)
 {
-	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, clr.a);
+	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, static_cast<int>(clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawLine(x, y, x1, y1);
 }
 
 void CDraw::Rect(int x, int y, int w, int h, Color_t clr)
 {
-	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, clr.a);
+	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, static_cast<int>(clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawFilledRect(x, y, x + w, y + h);
 }
 
 void CDraw::OutlinedRect(int x, int y, int w, int h, Color_t clr)
 {
-	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, clr.a);
+	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, static_cast<int>(clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawOutlinedRect(x, y, x + w, y + h);
 }
 
 void CDraw::GradientRect(int x, int y, int w, int h, Color_t top_clr, Color_t bottom_clr, bool horizontal)
 {
-	I::MatSystemSurface->DrawSetColor(top_clr.r, top_clr.g, top_clr.b, top_clr.a);
+	I::MatSystemSurface->DrawSetColor(top_clr.r, top_clr.g, top_clr.b, static_cast<int>(top_clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawFilledRectFade(x, y, x + w, y + h, 255, 255, horizontal);
 
-	I::MatSystemSurface->DrawSetColor(bottom_clr.r, bottom_clr.g, bottom_clr.b, bottom_clr.a);
+	I::MatSystemSurface->DrawSetColor(bottom_clr.r, bottom_clr.g, bottom_clr.b, static_cast<int>(bottom_clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawFilledRectFade(x, y, x + w, y + h, 0, 255, horizontal);
 }
 
 void CDraw::OutlinedCircle(int x, int y, int radius, int segments, Color_t clr)
 {
-	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, clr.a);
+	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, static_cast<int>(clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawOutlinedCircle(x, y, radius, segments);
 }
 
@@ -213,7 +213,7 @@ void CDraw::Texture(int x, int y, int w, int h, int id, short pos)
 	}
 
 	I::MatSystemSurface->DrawSetTexture(id);
-	I::MatSystemSurface->DrawSetColor(255, 255, 255, 255);
+	I::MatSystemSurface->DrawSetColor(255, 255, 255, static_cast<int>(255 * m_flAlphaScale));
 	I::MatSystemSurface->DrawTexturedRect(x, y, x + w, y + h);
 }
 
@@ -224,7 +224,7 @@ void CDraw::Polygon(int count, Vertex_t *vertices, Color_t clr)
 	if (!I::MatSystemSurface->IsTextureIDValid(id))
 		id = I::MatSystemSurface->CreateNewTextureID();
 
-	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, clr.a);
+	I::MatSystemSurface->DrawSetColor(clr.r, clr.g, clr.b, static_cast<int>(clr.a * m_flAlphaScale));
 	I::MatSystemSurface->DrawSetTexture(id);
 	I::MatSystemSurface->DrawTexturedPolygon(count, vertices);
 }
