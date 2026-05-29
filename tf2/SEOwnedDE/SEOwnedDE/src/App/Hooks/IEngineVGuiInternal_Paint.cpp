@@ -24,6 +24,8 @@ MAKE_HOOK(IEngineVGuiInternal_Paint, Memory::GetVFunc(I::EngineVGui, 14), void, 
 			if (I::EngineClient->IsInGame() && I::EngineClient->IsConnected())
 			{
 				F::ESP->Run();
+				F::MiscVisuals->DrawBulletTracers();
+				F::MiscVisuals->DrawHitmarkers();
 				F::MiscVisuals->ShiftBar();
 				F::MiscVisuals->AimbotFOVCircle();
 				F::MiscVisuals->InfoPanels();

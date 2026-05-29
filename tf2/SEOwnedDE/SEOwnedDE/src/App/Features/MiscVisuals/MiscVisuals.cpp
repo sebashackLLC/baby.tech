@@ -1393,3 +1393,153 @@ void CMiscVisuals::ShowWelcomeNotification()
 	// Text
 	H::Draw->String(H::Fonts->Get(EFonts::ESP_SMALL), static_cast<int>(x) + accent_bar_w + 4, currentY + padding_y, Color_t{ 255, 255, 255, 255 }, POS_DEFAULT, welcomeText.c_str());
 }
+
+void CMiscVisuals::AddBulletTracer(const Vec3& start, const Vec3& end, Color_t color)
+{
+	m_BulletTracers.push_back({ start, end, CFG::Visuals_Beams_LifeTime, CFG::Visuals_Beams_LifeTime, color });
+}
+
+void CMiscVisuals::DrawBulletTracers()
+{
+	if (!CFG::Visuals_Beams_Active)
+	{
+		m_BulletTracers.clear();
+		return;
+	}
+
+	auto it = m_BulletTracers.begin();
+	while (it != m_BulletTracers.end())
+	{
+		it->m_flLifeTime -= I::GlobalVars->frametime;
+		if (it->m_flLifeTime <= 0.0f)
+		{
+			it = m_BulletTracers.erase(it);
+			continue;
+		}
+
+		float flProgress = 1.0f - (it->m_flLifeTime / it->m_flMaxLifeTime);
+		float flAlphaScale = 1.0f;
+		if (flProgress < 0.15f)
+		{
+			flAlphaScale = flProgress / 0.15f;
+		}
+		else
+		{
+			flAlphaScale = 1.0f - ((flProgress - 0.15f) / 0.85f);
+		}
+		flAlphaScale = std::clamp(flAlphaScale, 0.0f, 1.0f);
+
+		Color_t clr = it->m_Color;
+		clr.a = static_cast<byte>(static_cast<float>(clr.a) * flAlphaScale);
+
+		// Project 3D points to 2D with near clipping plane handling!
+		const matrix3x4_t &w2s = H::Draw->GetWorldToProjection().As3x4();
+
+		float wStart = w2s[3][0] * it->m_vStart[0] + w2s[3][1] * it->m_vStart[1] + w2s[3][2] * it->m_vStart[2] + w2s[3][3];
+		float wEnd = w2s[3][0] * it->m_vEnd[0] + w2s[3][1] * it->m_vEnd[1] + w2s[3][2] * it->m_vEnd[2] + w2s[3][3];
+
+		const float flNearClip = 0.01f;
+
+		Vec3 vClippedStart = it->m_vStart;
+		Vec3 vClippedEnd = it->m_vEnd;
+
+		bool bShouldDraw = true;
+
+		if (wStart < flNearClip && wEnd < flNearClip)
+		{
+			bShouldDraw = false;
+		}
+		else if (wStart < flNearClip)
+		{
+			float t = (flNearClip - wStart) / (wEnd - wStart);
+			vClippedStart = it->m_vStart + (it->m_vEnd - it->m_vStart) * t;
+		}
+		else if (wEnd < flNearClip)
+		{
+			float t = (flNearClip - wEnd) / (wStart - wEnd);
+			vClippedEnd = it->m_vEnd + (it->m_vStart - it->m_vEnd) * t;
+		}
+
+		if (bShouldDraw)
+		{
+			Vec3 vStartScreen = {};
+			Vec3 vEndScreen = {};
+			if (H::Draw->W2S(vClippedStart, vStartScreen) && H::Draw->W2S(vClippedEnd, vEndScreen))
+			{
+				H::Draw->Line(static_cast<int>(vStartScreen.x), static_cast<int>(vStartScreen.y),
+				              static_cast<int>(vEndScreen.x), static_cast<int>(vEndScreen.y), clr);
+			}
+		}
+
+		++it;
+	}
+}
+
+void CMiscVisuals::AddHitmarker(const Vec3& pos, Color_t color)
+{
+	m_Hitmarkers.push_back({ pos, CFG::Visuals_Hitmarker_LifeTime, CFG::Visuals_Hitmarker_LifeTime, color });
+}
+
+void CMiscVisuals::DrawHitmarkers()
+{
+	if (!CFG::Visuals_Hitmarker_Active)
+	{
+		m_Hitmarkers.clear();
+		return;
+	}
+
+	auto it = m_Hitmarkers.begin();
+	while (it != m_Hitmarkers.end())
+	{
+		it->m_flLifeTime -= I::GlobalVars->frametime;
+		if (it->m_flLifeTime <= 0.0f)
+		{
+			it = m_Hitmarkers.erase(it);
+			continue;
+		}
+
+		float flAlphaScale = std::clamp(it->m_flLifeTime / it->m_flMaxLifeTime, 0.0f, 1.0f);
+		Color_t clr = it->m_Color;
+		clr.a = static_cast<byte>(static_cast<float>(clr.a) * flAlphaScale);
+
+		Vec3 screenPos = {};
+		if (H::Draw->W2S(it->m_vPos, screenPos))
+		{
+			int x = static_cast<int>(screenPos.x);
+			int y = static_cast<int>(screenPos.y);
+
+			const int iSize = 8;
+			const int iGap = 3;
+
+			auto DrawThickLineWithOutline = [&](int x1, int y1, int x2, int y2, Color_t color)
+			{
+				Color_t outlineClr = { 0, 0, 0, color.a };
+				
+				// Draw outline slightly offset around the 2px core
+				H::Draw->Line(x1 - 1, y1, x2 - 1, y2, outlineClr);
+				H::Draw->Line(x1 + 2, y1, x2 + 2, y2, outlineClr);
+				
+				H::Draw->Line(x1, y1 - 1, x2, y2 - 1, outlineClr);
+				H::Draw->Line(x1 + 1, y1 - 1, x2 + 1, y2 - 1, outlineClr);
+				
+				H::Draw->Line(x1, y1 + 1, x2, y2 + 1, outlineClr);
+				H::Draw->Line(x1 + 1, y1 + 1, x2 + 1, y2 + 1, outlineClr);
+
+				// Draw 2px core
+				H::Draw->Line(x1, y1, x2, y2, color);
+				H::Draw->Line(x1 + 1, y1, x2 + 1, y2, color);
+			};
+
+			// Top-Left Arm
+			DrawThickLineWithOutline(x - iSize, y - iSize, x - iGap, y - iGap, clr);
+			// Top-Right Arm
+			DrawThickLineWithOutline(x + iSize, y - iSize, x + iGap, y - iGap, clr);
+			// Bottom-Left Arm
+			DrawThickLineWithOutline(x - iSize, y + iSize, x - iGap, y + iGap, clr);
+			// Bottom-Right Arm
+			DrawThickLineWithOutline(x + iSize, y + iSize, x + iGap, y + iGap, clr);
+		}
+
+		++it;
+	}
+}

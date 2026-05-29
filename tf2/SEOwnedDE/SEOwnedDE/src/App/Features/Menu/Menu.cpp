@@ -691,6 +691,43 @@ bool CMenu::Button(const char *szLabel, bool bActive, int nCustomWidth)
 	return bCallback;
 }
 
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+#pragma comment(lib, "gdiplus.lib")
+
+static int LoadPNGTexture(const wchar_t* szFilePath)
+{
+	using namespace Gdiplus;
+	GdiplusStartupInput gdiplusStartupInput;
+	ULONG_PTR gdiplusToken;
+	GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
+
+	int textureId = 0;
+	Bitmap* bitmap = Bitmap::FromFile(szFilePath);
+	if (bitmap)
+	{
+		if (bitmap->GetLastStatus() == Ok)
+		{
+			unsigned int width = bitmap->GetWidth();
+			unsigned int height = bitmap->GetHeight();
+			BitmapData bitmapData;
+			Rect rect(0, 0, width, height);
+
+			if (bitmap->LockBits(&rect, ImageLockModeRead, PixelFormat32bppARGB, &bitmapData) == Ok)
+			{
+				textureId = I::MatSystemSurface->CreateNewTextureID(true);
+				I::MatSystemSurface->DrawSetTextureRGBAEx(textureId, static_cast<const unsigned char*>(bitmapData.Scan0), width, height, IMAGE_FORMAT_BGRA8888);
+				bitmap->UnlockBits(&bitmapData);
+			}
+		}
+		delete bitmap;
+	}
+
+	GdiplusShutdown(gdiplusToken);
+	return textureId;
+}
+
 bool CMenu::TabButton(const wchar_t *icon, const char *label, bool bActive)
 {
 	bool bCallback = false;
@@ -699,13 +736,32 @@ bool CMenu::TabButton(const wchar_t *icon, const char *label, bool bActive)
 	int y = m_nCursorY;
 	int h = 32; // Fixed topbar height
 
+	static int nRageTexture = LoadPNGTexture(L"c:\\Users\\imina\\Documents\\GitHub\\baby.tech\\SEOwnedDE\\rage.png");
+	static int nLegitTexture = LoadPNGTexture(L"c:\\Users\\imina\\Documents\\GitHub\\baby.tech\\SEOwnedDE\\legit.png");
+	static int nVisualsTexture = LoadPNGTexture(L"c:\\Users\\imina\\Documents\\GitHub\\baby.tech\\SEOwnedDE\\visuals.png");
+	static int nMiscTexture = LoadPNGTexture(L"c:\\Users\\imina\\Documents\\GitHub\\baby.tech\\SEOwnedDE\\misc.png");
+
+	int pngTextureId = 0;
+	if (strcmp(label, "Rage") == 0) pngTextureId = nRageTexture;
+	else if (strcmp(label, "Legit") == 0) pngTextureId = nLegitTexture;
+	else if (strcmp(label, "Visuals") == 0) pngTextureId = nVisualsTexture;
+	else if (strcmp(label, "Misc") == 0) pngTextureId = nMiscTexture;
+
 	int w_text = 0, h_text = 0;
 	I::MatSystemSurface->GetTextSize(H::Fonts->Get(EFonts::Menu).m_dwFont, Utils::ConvertUtf8ToWide(label).c_str(), w_text, h_text);
 	
 	int w_icon = 0, h_icon = 0;
-	bool bAltFont = (icon && (icon[0] == L'\u2620' || icon[0] == L'\u2694'));
-	auto &iconFont = H::Fonts->Get(bAltFont ? EFonts::MenuIconsAlt : EFonts::MenuIcons);
-	I::MatSystemSurface->GetTextSize(iconFont.m_dwFont, icon, w_icon, h_icon);
+	if (pngTextureId != 0)
+	{
+		w_icon = 14;
+		h_icon = 14;
+	}
+	else
+	{
+		bool bAltFont = (icon && (icon[0] == L'\u2620' || icon[0] == L'\u2694'));
+		auto &iconFont = H::Fonts->Get(bAltFont ? EFonts::MenuIconsAlt : EFonts::MenuIcons);
+		I::MatSystemSurface->GetTextSize(iconFont.m_dwFont, icon, w_icon, h_icon);
+	}
 
 	int w = w_icon + 6 + w_text + CFG::Menu_Spacing_X * 2;
 
@@ -728,12 +784,23 @@ bool CMenu::TabButton(const wchar_t *icon, const char *label, bool bActive)
 	int icon_y = y + (h - h_icon) / 2;
 
 	// Draw icon
-	H::Draw->String(
-		iconFont,
-		content_x, icon_y - 1,
-		icon_color,
-		POS_DEFAULT, icon
-	);
+	if (pngTextureId != 0)
+	{
+		I::MatSystemSurface->DrawSetTexture(pngTextureId);
+		I::MatSystemSurface->DrawSetColor(icon_color.r, icon_color.g, icon_color.b, static_cast<int>(icon_color.a * m_flAlpha));
+		I::MatSystemSurface->DrawTexturedRect(content_x, icon_y - 1, content_x + w_icon, icon_y - 1 + h_icon);
+	}
+	else
+	{
+		bool bAltFont = (icon && (icon[0] == L'\u2620' || icon[0] == L'\u2694'));
+		auto &iconFont = H::Fonts->Get(bAltFont ? EFonts::MenuIconsAlt : EFonts::MenuIcons);
+		H::Draw->String(
+			iconFont,
+			content_x, icon_y - 1,
+			icon_color,
+			POS_DEFAULT, icon
+		);
+	}
 
 	// Draw text
 	H::Draw->String(
@@ -3010,23 +3077,18 @@ void CMenu::MainWindow()
 			GroupBoxStart("Beams", 150);
 			{
 				CheckBox("Active", CFG::Visuals_Beams_Active);
-				SliderFloat("Life Time", CFG::Visuals_Beams_LifeTime, 1.0f, 10.0f, 1.0f, "%.0fs");
-				SliderFloat("Start Width", CFG::Visuals_Beams_Width, 1.0f, 10.0f, 1.0f, "%.0f");
-				SliderFloat("End Width", CFG::Visuals_Beams_EndWidth, 1.0f, 10.0f, 1.0f, "%.0f");
-				SliderFloat("Fade Length", CFG::Visuals_Beams_FadeLength, 1.0f, 10.0f, 1.0f, "%.0f");
-				SliderFloat("Amplitude", CFG::Visuals_Beams_Amplitude, 0.0f, 10.0f, 0.1f, "%.1f");
-				SliderFloat("Speed", CFG::Visuals_Beams_Speed, 0.0f, 10.0f, 1.0f, "%.0f");
-
-				multiselect("Flags", BeamFlags, {
-					{ "FBEAM_FADEIN", CFG::Visuals_Beams_Flag_FBEAM_FADEIN },
-					{ "FBEAM_FADEOUT", CFG::Visuals_Beams_Flag_FBEAM_FADEOUT },
-					{ "FBEAM_SINENOISE", CFG::Visuals_Beams_Flag_FBEAM_SINENOISE },
-					{ "FBEAM_SOLID", CFG::Visuals_Beams_Flag_FBEAM_SOLID },
-					{ "FBEAM_SHADEIN", CFG::Visuals_Beams_Flag_FBEAM_SHADEIN },
-					{ "FBEAM_SHADEOUT", CFG::Visuals_Beams_Flag_FBEAM_SHADEOUT }
-					});
+				SliderFloat("Life Time", CFG::Visuals_Beams_LifeTime, 0.1f, 5.0f, 0.1f, "%.1fs");
 
 				ColorPicker("Beams Color", CFG::Color_Beams);
+			}
+			GroupBoxEnd();
+
+			GroupBoxStart("3D Hitmarkers", 150);
+			{
+				CheckBox("Active", CFG::Visuals_Hitmarker_Active);
+				SliderFloat("Life Time", CFG::Visuals_Hitmarker_LifeTime, 0.1f, 5.0f, 0.1f, "%.1fs");
+
+				ColorPicker("Hitmarker Color", CFG::Color_Hitmarker);
 			}
 			GroupBoxEnd();
 		}
@@ -4454,8 +4516,15 @@ void CMenu::Run()
 
 	if (m_bOpen)
 	{
-		I::MatSystemSurface->UnlockCursor();
-		I::MatSystemSurface->SetCursorAlwaysVisible(true);
+		if (m_bMenuOpenTarget)
+		{
+			I::MatSystemSurface->UnlockCursor();
+			I::MatSystemSurface->SetCursorAlwaysVisible(true);
+		}
+		else
+		{
+			I::MatSystemSurface->SetCursorAlwaysVisible(false);
+		}
 
 		m_bClickConsumed = false;
 
@@ -4471,6 +4540,38 @@ void CMenu::Run()
 
 		H::LateRender->DrawAll();
 		H::Draw->SetAlphaScale(1.0f);
+
+		// Custom High-Contrast Premium Cursor
+		{
+			int mx = H::Input->GetMouseX();
+			int my = H::Input->GetMouseY();
+
+			Color_t black = { 0, 0, 0, static_cast<byte>(255 * flEasedAlpha) };
+			Color_t white = { 255, 255, 255, static_cast<byte>(255 * flEasedAlpha) };
+
+			// Outlines
+			H::Draw->Line(mx, my, mx + 16, my + 10, black);
+			H::Draw->Line(mx + 16, my + 10, mx + 9, my + 12, black);
+			H::Draw->Line(mx + 9, my + 12, mx + 13, my + 19, black);
+			H::Draw->Line(mx + 13, my + 19, mx + 11, my + 20, black);
+			H::Draw->Line(mx + 11, my + 20, mx + 7, my + 13, black);
+			H::Draw->Line(mx + 7, my + 13, mx, my + 16, black);
+			H::Draw->Line(mx, my + 16, mx, my, black);
+
+			// Inner white fills
+			H::Draw->Line(mx + 1, my + 2, mx + 1, my + 14, white);
+			H::Draw->Line(mx + 2, my + 3, mx + 2, my + 13, white);
+			H::Draw->Line(mx + 3, my + 4, mx + 3, my + 12, white);
+			H::Draw->Line(mx + 4, my + 5, mx + 4, my + 11, white);
+			H::Draw->Line(mx + 5, my + 6, mx + 5, my + 11, white);
+			H::Draw->Line(mx + 6, my + 7, mx + 6, my + 12, white);
+			H::Draw->Line(mx + 7, my + 8, mx + 7, my + 12, white);
+			H::Draw->Line(mx + 8, my + 9, mx + 8, my + 13, white);
+			H::Draw->Line(mx + 9, my + 10, mx + 9, my + 11, white);
+			H::Draw->Line(mx + 10, my + 11, mx + 10, my + 14, white);
+			H::Draw->Line(mx + 11, my + 12, mx + 11, my + 16, white);
+			H::Draw->Line(mx + 12, my + 13, mx + 12, my + 18, white);
+		}
 
 		Snow();
 	}

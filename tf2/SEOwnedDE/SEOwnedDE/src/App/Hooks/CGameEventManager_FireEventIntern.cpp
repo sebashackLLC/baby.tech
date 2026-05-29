@@ -76,6 +76,22 @@ MAKE_HOOK(CGameEventManager_FireEventIntern, Signatures::CGameEventManager_FireE
 								if (pVictim != pLocal && !pVictim->deadflag())
 								{
 									F::Materials->AddHitCham(pVictim);
+
+									if (CFG::Visuals_Hitmarker_Active)
+									{
+										if (std::abs(I::GlobalVars->curtime - F::MiscVisuals->m_flLastShotImpactTime) < 0.1f && !F::MiscVisuals->m_vLastShotImpactPos.IsZero())
+										{
+											F::MiscVisuals->AddHitmarker(F::MiscVisuals->m_vLastShotImpactPos, CFG::Color_Hitmarker);
+											F::MiscVisuals->m_vLastShotImpactPos = {};
+										}
+										else
+										{
+											Vec3 vHitboxPos = pVictim->GetHitboxPos(HITBOX_CHEST);
+											if (vHitboxPos.IsZero())
+												vHitboxPos = pVictim->m_vecOrigin();
+											F::MiscVisuals->AddHitmarker(vHitboxPos, CFG::Color_Hitmarker);
+										}
+									}
 								}
 							}
 						}

@@ -42,7 +42,7 @@ private:
 	void GroupBoxEnd();
 
 public:
-	inline bool IsOpen() { return m_bOpen; }
+	inline bool IsOpen() { return m_bMenuOpenTarget; }
 	inline bool IsMenuWindowHovered() { return m_bMenuWindowHovered; }
 
 	bool m_bWantTextInput = false;

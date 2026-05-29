@@ -67,8 +67,66 @@ MAKE_HOOK(ClientModeShared_CreateMove, Memory::GetVFunc(I::ClientModeShared, 21)
 
 		return CALL_ORIGINAL(ecx, flInputSampleTime, pCmd);
 	}
+	static uintptr_t nSendPacketOffset = 0x128; // Default fallback
+	static bool bOffsetFound = false;
 
-	bool* pSendPacket = reinterpret_cast<bool*>(uintptr_t(_AddressOfReturnAddress()) + 0x128);
+	if (!bOffsetFound)
+	{
+		static uintptr_t candidates[64];
+		static size_t candidateCount = 0;
+		static size_t currentCandidateIndex = 0;
+		static uintptr_t lastTestedOffset = 0;
+		static int lastChokedCount = 0;
+
+		int currentChoked = I::ClientState->chokedcommands;
+
+		if (lastTestedOffset != 0)
+		{
+			if (currentChoked > lastChokedCount)
+			{
+				nSendPacketOffset = lastTestedOffset;
+				bOffsetFound = true;
+			}
+			lastTestedOffset = 0;
+		}
+
+		if (!bOffsetFound)
+		{
+			if (candidateCount == 0)
+			{
+				uintptr_t stackBase = uintptr_t(_AddressOfReturnAddress());
+				for (uintptr_t off = 0x100; off <= 0x1A0; off += 1)
+				{
+					bool* ptr = reinterpret_cast<bool*>(stackBase + off);
+					if (*ptr == true)
+					{
+						if (candidateCount < 64)
+						{
+							candidates[candidateCount++] = off;
+						}
+					}
+				}
+			}
+
+			if (currentCandidateIndex < candidateCount)
+			{
+				uintptr_t testingOffset = candidates[currentCandidateIndex];
+				lastTestedOffset = testingOffset;
+				lastChokedCount = currentChoked;
+
+				bool* ptr = reinterpret_cast<bool*>(uintptr_t(_AddressOfReturnAddress()) + testingOffset);
+				*ptr = false;
+
+				currentCandidateIndex++;
+			}
+			else
+			{
+				bOffsetFound = true;
+			}
+		}
+	}
+
+	bool* pSendPacket = reinterpret_cast<bool*>(uintptr_t(_AddressOfReturnAddress()) + nSendPacketOffset);
 
 	Vec3 vOldAngles = pCmd->viewangles;
 	float flOldSide = pCmd->sidemove;

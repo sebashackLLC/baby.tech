@@ -32,6 +32,32 @@ public:
 
 	bool m_bWelcomeShown = false;
 	void ShowWelcomeNotification();
+
+	struct BulletTracer_t
+	{
+		Vec3 m_vStart;
+		Vec3 m_vEnd;
+		float m_flLifeTime;
+		float m_flMaxLifeTime;
+		Color_t m_Color;
+	};
+	std::vector<BulletTracer_t> m_BulletTracers;
+	void AddBulletTracer(const Vec3& start, const Vec3& end, Color_t color);
+	void DrawBulletTracers();
+
+	struct Hitmarker_t
+	{
+		Vec3 m_vPos;
+		float m_flLifeTime;
+		float m_flMaxLifeTime;
+		Color_t m_Color;
+	};
+	std::vector<Hitmarker_t> m_Hitmarkers;
+	void AddHitmarker(const Vec3& pos, Color_t color);
+	void DrawHitmarkers();
+
+	Vec3 m_vLastShotImpactPos = {};
+	float m_flLastShotImpactTime = 0.0f;
 };
 
 MAKE_SINGLETON_SCOPED(CMiscVisuals, MiscVisuals, F);

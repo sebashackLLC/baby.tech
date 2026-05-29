@@ -640,7 +640,11 @@ namespace CFG
 	CFGVAR(Visuals_Particles_Rainbow_Rate, 3.0f);
 
 	CFGVAR(Visuals_Beams_Active, false);
+	CFGVAR(Visuals_Beams_Model, 0);
 	CFGVAR(Visuals_Beams_LifeTime, 2.0f);
+
+	CFGVAR(Visuals_Hitmarker_Active, false);
+	CFGVAR(Visuals_Hitmarker_LifeTime, 1.0f);
 	CFGVAR(Visuals_Beams_Width, 2.0f);
 	CFGVAR(Visuals_Beams_EndWidth, 2.0f);
 	CFGVAR(Visuals_Beams_FadeLength, 10.0f);
@@ -812,6 +816,7 @@ namespace CFG
 	CFGVAR(Color_HealthPack, Color_t({ 46, 204, 113, 255 }));
 	CFGVAR(Color_AmmoPack, Color_t({ 200, 200, 200, 255 }));
 	CFGVAR(Color_Beams, Color_t({ 200, 200, 200, 255 }));
+	CFGVAR(Color_Hitmarker, Color_t({ 255, 255, 255, 255 }));
 	CFGVAR(Color_Halloween_Gift, Color_t({ 255, 255, 255, 255 }));
 	CFGVAR(Color_Fake_Chams, Color_t({ 255, 255, 255, 255 }));
 	CFGVAR(Color_HitChams, Color_t({ 255, 0, 255, 255 }));

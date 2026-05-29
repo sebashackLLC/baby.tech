@@ -23,6 +23,7 @@ public:
 
 	int GetScreenW() { return m_nScreenW; }
 	int GetScreenH() { return m_nScreenH; }
+	const VMatrix& GetWorldToProjection() const { return m_WorldToProjection; }
 
 	bool W2S(const Vec3 &vOrigin, Vec3 &vScreen);
 	bool ClipTransformWithProjection(const matrix3x4_t &worldToScreen, const Vec3 &point, Vec3 *pClip);
