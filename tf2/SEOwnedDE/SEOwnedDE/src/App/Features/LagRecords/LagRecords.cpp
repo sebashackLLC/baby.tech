@@ -6,7 +6,26 @@
 
 bool CLagRecords::IsSimulationTimeValid(float flCurSimTime, float flCmprSimTime)
 {
-	return flCurSimTime - flCmprSimTime < 0.2f;
+	static auto sv_maxunlag = I::CVar->FindVar("sv_maxunlag");
+	const float flMaxUnlag = sv_maxunlag ? sv_maxunlag->GetFloat() : 1.0f;
+	return flCurSimTime - flCmprSimTime < flMaxUnlag;
+}
+
+bool CLagRecords::IsRecordBacktrackable(const LagRecord_t* pRecord)
+{
+	if (!pRecord || !pRecord->Player)
+		return false;
+
+	static auto sv_maxunlag = I::CVar->FindVar("sv_maxunlag");
+	const float flMaxUnlag = sv_maxunlag ? sv_maxunlag->GetFloat() : 1.0f;
+
+	float flCorrect = SDKUtils::GetLatency() + SDKUtils::GetLerp();
+	if (flCorrect < 0.0f) flCorrect = 0.0f;
+	if (flCorrect > flMaxUnlag) flCorrect = flMaxUnlag;
+
+	const float flDelta = pRecord->Player->m_flSimulationTime() - pRecord->SimulationTime;
+
+	return fabsf(flCorrect - flDelta) <= 0.2f;
 }
 
 void CLagRecords::AddRecord(C_TFPlayer* pPlayer)

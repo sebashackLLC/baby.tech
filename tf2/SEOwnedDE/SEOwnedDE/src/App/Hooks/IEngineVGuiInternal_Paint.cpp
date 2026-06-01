@@ -37,6 +37,7 @@ MAKE_HOOK(IEngineVGuiInternal_Paint, Memory::GetVFunc(I::EngineVGui, 14), void, 
 			}
 			F::MiscVisuals->ShowWelcomeNotification();
 			F::MiscVisuals->DrawDamageNotifications();
+			F::Menu->DrawSplash();
 			F::Menu->Run();
 		}
 		I::MatSystemSurface->FinishDrawing();

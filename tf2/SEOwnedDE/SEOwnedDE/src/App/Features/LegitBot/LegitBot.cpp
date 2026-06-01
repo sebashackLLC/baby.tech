@@ -160,6 +160,9 @@ C_TFPlayer* CLegitBot::GetBestTarget(C_TFPlayer* pLocal, CUserCmd* pCmd)
 					if (!pRecord || !F::LagRecords->DiffersFromCurrent(pRecord))
 						continue;
 
+					if (!F::LagRecords->IsRecordBacktrackable(pRecord))
+						continue;
+
 					float flTimeDiff = I::GlobalVars->curtime - pRecord->SimulationTime;
 					if (flTimeDiff > settings.Backtrack_Time / 1000.0f)
 						continue;

@@ -2,6 +2,8 @@
 
 void CFontManager::Reload()
 {
+	m_mapFonts[EFonts::SplashTitle]    = { "Tahoma", 72, FONTFLAG_ANTIALIAS, 800 };
+	m_mapFonts[EFonts::SplashSubtitle] = { "Tahoma", 22, FONTFLAG_ANTIALIAS, 400 };
 	m_mapFonts[EFonts::Menu] = { "Tahoma", 12, FONTFLAG_ANTIALIAS, 0 };
 	m_mapFonts[EFonts::MenuIcons] = { "Segoe MDL2 Assets", 16, FONTFLAG_ANTIALIAS | FONTFLAG_DROPSHADOW, 400 };
 	m_mapFonts[EFonts::MenuIconsAlt] = { "Segoe UI Symbol", 16, FONTFLAG_ANTIALIAS | FONTFLAG_DROPSHADOW, 400 };

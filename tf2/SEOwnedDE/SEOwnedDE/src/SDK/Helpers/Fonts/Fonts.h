@@ -7,7 +7,9 @@ enum class EFonts
 	Menu,
 	MenuIcons,
 	MenuIconsAlt,
-	ESP, ESP_CONDS, ESP_SMALL, Indicator
+	ESP, ESP_CONDS, ESP_SMALL, Indicator,
+	SplashTitle,
+	SplashSubtitle
 };
 
 class CFont

@@ -25,6 +25,7 @@ class CLagRecords
 	bool IsSimulationTimeValid(float flCurSimTime, float flCmprSimTime);
 
 public:
+	bool IsRecordBacktrackable(const LagRecord_t* pRecord);
 	void AddRecord(C_TFPlayer* pPlayer);
 	const LagRecord_t* GetRecord(C_TFPlayer* pPlayer, int nRecord, bool bSafe = false);
 	bool HasRecords(C_TFPlayer* pPlayer, int* pTotalRecords = nullptr);

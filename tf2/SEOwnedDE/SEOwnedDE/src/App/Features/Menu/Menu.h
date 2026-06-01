@@ -56,6 +56,7 @@ private:
 public:
 	void Run();
 	void DrawBinds();
+	void DrawSplash();
 	CMenu();
 };
 

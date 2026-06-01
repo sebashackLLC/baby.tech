@@ -112,12 +112,6 @@ void CMovementSimulation::SetupMoveData(C_TFPlayer* pPlayer, CMoveData* pMoveDat
 	if (!pPlayer || !pMoveData)
 		return;
 
-	const auto pLocal = H::Entities->GetLocal();
-	if (!pLocal)
-		return;
-
-	const auto vars = CFG::GetAimbotSettings(pLocal->m_iClass());
-
 	pMoveData->m_bFirstRunOfFunctions = false;
 	pMoveData->m_bGameCodeMovedPlayer = false;
 	pMoveData->m_nPlayerHandle = pPlayer->GetRefEHandle();
@@ -132,7 +126,7 @@ void CMovementSimulation::SetupMoveData(C_TFPlayer* pPlayer, CMoveData* pMoveDat
 
 	pMoveData->m_vecViewAngles = {0.0f, Math::VelocityToAngles(pMoveData->m_vecVelocity).y, 0.0f};
 
-	if (vars.Projectile_Aim_Prediction_Method == 0)
+	if (CFG::Aimbot_Projectile_Aim_Prediction_Method == 0)
 	{
 		pMoveData->m_flForwardMove = 450.0f;
 		pMoveData->m_flSideMove = 0.0f;
@@ -166,7 +160,7 @@ void CMovementSimulation::SetupMoveData(C_TFPlayer* pPlayer, CMoveData* pMoveDat
 
 	m_flYawTurnRate = 0.0f;
 
-	if (vars.Projectile_Ground_Strafe_Prediction && (m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && F::LagRecords->HasRecords(pPlayer))
+	if (CFG::Aimbot_Projectile_Ground_Strafe_Prediction && (m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && F::LagRecords->HasRecords(pPlayer))
 	{
 		if (m_MoveData.m_vecVelocity.Length2D() < (m_MoveData.m_flMaxSpeed * 0.85f))
 		{
@@ -206,31 +200,29 @@ void CMovementSimulation::SetupMoveData(C_TFPlayer* pPlayer, CMoveData* pMoveDat
 		}
 	}
 
-	if (vars.Projectile_Air_Strafe_Prediction && !(m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && F::LagRecords->HasRecords(pPlayer))
+	if (CFG::Aimbot_Projectile_Air_Strafe_Prediction && !(m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && F::LagRecords->HasRecords(pPlayer))
 	{
 		const LagRecord_t* rec0{F::LagRecords->GetRecord(pPlayer, 0)};
 		const LagRecord_t* rec1{F::LagRecords->GetRecord(pPlayer, 1)};
 		const LagRecord_t* rec2{F::LagRecords->GetRecord(pPlayer, 2)};
 		const LagRecord_t* rec3{F::LagRecords->GetRecord(pPlayer, 3)};
-		//const LagRecord_t* rec4{F::LagRecords->GetRecord(pPlayer, 4)};
 
-		if (rec0 && rec1 && rec2 && rec3 /*&& rec4*/)
+		if (rec0 && rec1 && rec2 && rec3)
 		{
 			const float yaw0{Math::VelocityToAngles(rec0->Velocity).y};
 			const float yaw1{Math::VelocityToAngles(rec1->Velocity).y};
 			const float yaw2{Math::VelocityToAngles(rec2->Velocity).y};
 			const float yaw3{Math::VelocityToAngles(rec3->Velocity).y};
-			//float yaw4{Math::VelocityToAngles(rec4->m_vVelocity).y};
 
-			const bool inc{/*yaw4 > yaw3 &&*/ yaw3 > yaw2 && yaw2 > yaw1 && yaw1 > yaw0};
-			const bool dec{/*yaw4 < yaw3 &&*/ yaw3 < yaw2 && yaw2 < yaw1 && yaw1 < yaw0};
+			const bool inc{yaw3 > yaw2 && yaw2 > yaw1 && yaw1 > yaw0};
+			const bool dec{yaw3 < yaw2 && yaw2 < yaw1 && yaw1 < yaw0};
 
 			if (!inc && !dec)
 			{
 				return;
 			}
 
-			const float delta{(((yaw0 - yaw1) + (yaw2 - yaw3) /*+ (yaw3 - yaw4)*/) / 2)};
+			const float delta{(((yaw0 - yaw1) + (yaw2 - yaw3)) / 2)};
 
 			m_flYawTurnRate = delta;
 
@@ -339,12 +331,6 @@ void CMovementSimulation::RunTick(float flTimeToTarget)
 		return;
 	}
 
-	const auto pLocal = H::Entities->GetLocal();
-	if (!pLocal)
-		return;
-
-	const auto vars = CFG::GetAimbotSettings(pLocal->m_iClass());
-
 	//make sure frametime and prediction vars are right
 	I::Prediction->m_bInPrediction = true;
 	I::Prediction->m_bFirstTimePredicted = false;
@@ -355,12 +341,12 @@ void CMovementSimulation::RunTick(float flTimeToTarget)
 		return;
 	}
 
-	if (vars.Projectile_Ground_Strafe_Prediction && (m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && (m_pPlayer->m_fFlags() & FL_ONGROUND))
+	if (CFG::Aimbot_Projectile_Ground_Strafe_Prediction && (m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && (m_pPlayer->m_fFlags() & FL_ONGROUND))
 	{
 		m_MoveData.m_vecViewAngles.y += m_flYawTurnRate * Math::RemapValClamped(flTimeToTarget, 0.0f, 1.0f, 1.0f, 0.5f);
 	}
 
-	if (vars.Projectile_Air_Strafe_Prediction && !(m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && !(m_pPlayer->m_fFlags() & FL_ONGROUND))
+	if (CFG::Aimbot_Projectile_Air_Strafe_Prediction && !(m_PlayerDataBackup.m_fFlags & FL_ONGROUND) && !(m_pPlayer->m_fFlags() & FL_ONGROUND))
 	{
 		m_MoveData.m_vecViewAngles.y += m_flYawTurnRate;
 	}

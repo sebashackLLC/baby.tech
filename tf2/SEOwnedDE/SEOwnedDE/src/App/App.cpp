@@ -1,6 +1,7 @@
 #include "App.h"
 
 #include "Hooks/WINAPI_WndProc.h"
+#include <fstream>
 
 #include "Features/Materials/Materials.h"
 #include "Features/Outlines/Outlines.h"
@@ -42,6 +43,29 @@ void CApp::Start()
 	Hooks::WINAPI_WndProc::Init();
 
 	F::Players->Parse();
+
+	// One-time config migration to ensure the user gets clean legit-by-default injection settings
+	// without losing their old config (which gets backed up to default_old.baby).
+	{
+		auto defaultPath = U::Storage->GetConfigFolder() / "default.baby";
+		auto backupPath = U::Storage->GetConfigFolder() / "default_old.baby";
+		auto migrationFlag = U::Storage->GetWorkFolder() / "migration_v2.txt";
+
+		if (!std::filesystem::exists(migrationFlag))
+		{
+			if (std::filesystem::exists(defaultPath))
+			{
+				std::error_code ec;
+				std::filesystem::rename(defaultPath, backupPath, ec);
+			}
+			std::ofstream flagFile(migrationFlag);
+			if (flagFile.is_open())
+			{
+				flagFile << "migrated";
+				flagFile.close();
+			}
+		}
+	}
 
 	Config::Load(U::Storage->GetConfigFolder() / "default.baby");
 	g_SkinChanger.Load(U::Storage->GetConfigFolder() / "default.baby");

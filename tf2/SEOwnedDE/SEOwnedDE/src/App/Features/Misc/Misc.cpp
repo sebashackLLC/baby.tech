@@ -213,22 +213,13 @@ void CMisc::AutoDisguise(CUserCmd* cmd)
 
 void CMisc::AutoMedigun(CUserCmd* cmd)
 {
-	static std::vector<C_TFPlayer*> potential{};
-
 	if (!H::Input->IsDown(CFG::Misc_Auto_Medigun_Key))
 	{
-		if (!potential.empty())
-		{
-			potential.clear();
-		}
-
 		return;
 	}
 
 	if (I::EngineVGui->IsGameUIVisible() || I::MatSystemSurface->IsCursorVisible() || SDKUtils::BInEndOfMatch())
 	{
-		potential.clear();
-
 		return;
 	}
 
@@ -241,8 +232,6 @@ void CMisc::AutoMedigun(CUserCmd* cmd)
 		|| local->InCond(TF_COND_HALLOWEEN_BOMB_HEAD)
 		|| local->InCond(TF_COND_HALLOWEEN_KART))
 	{
-		potential.clear();
-
 		return;
 	}
 
@@ -250,8 +239,6 @@ void CMisc::AutoMedigun(CUserCmd* cmd)
 
 	if (!weapon || weapon->GetWeaponID() != TF_WEAPON_MEDIGUN)
 	{
-		potential.clear();
-
 		return;
 	}
 
@@ -259,120 +246,188 @@ void CMisc::AutoMedigun(CUserCmd* cmd)
 
 	if (!medigun)
 	{
-		potential.clear();
-
 		return;
 	}
 
-	auto isPlayerGood = [&](C_TFPlayer* pl)
+	// Helper for healability check
+	auto isPlayerHealable = [&](C_TFPlayer* pl)
 	{
-		if (!pl || pl->deadflag() || pl->GetCenter().DistTo(local->GetShootPos()) > 449.0f || pl->InCond(TF_COND_STEALTHED))
+		if (!pl || pl->deadflag() || pl->InCond(TF_COND_STEALTHED))
 		{
 			return false;
 		}
 
-		if (medigun->m_hHealingTarget().Get())
+		// Range check (Medigun range is 450 units, let's use 449.0f)
+		if (pl->GetCenter().DistTo(local->GetShootPos()) > 449.0f)
 		{
-			static C_BaseEntity* last{};
-
-			if (medigun->m_bChargeRelease())
-			{
-				if (medigun->m_hHealingTarget().Get() == pl)
-				{
-					return false;
-				}
-			}
-
-			else
-			{
-				if (pl->IsInvulnerable())
-				{
-					return false;
-				}
-
-				if (medigun->m_hHealingTarget().Get() == pl && last == pl)
-				{
-					return false;
-				}
-
-				auto mult{1.44f};
-
-				if (medigun->GetMedigunType() == MEDIGUN_QUICKFIX)
-				{
-					mult = 1.24f;
-				}
-
-				if (static_cast<float>(pl->m_iHealth()) >= static_cast<float>(pl->GetMaxHealth()) * mult)
-				{
-					return false;
-				}
-			}
-
-			last = medigun->m_hHealingTarget().Get();
+			return false;
 		}
 
+		// Don't heal invulnerable targets (unless we are releasing charge, or they are our current target)
+		if (!medigun->m_bChargeRelease() && pl->IsInvulnerable() && medigun->m_hHealingTarget().Get() != pl)
+		{
+			return false;
+		}
+
+		// Max health multiplier for healing/overheal (1.44x for standard, 1.24x for Quick-Fix)
+		float mult = 1.44f;
+		if (medigun->GetMedigunType() == MEDIGUN_QUICKFIX)
+		{
+			mult = 1.24f;
+		}
+
+		// If they are already fully overhealed, we don't need to prioritize/heal them
+		if (static_cast<float>(pl->m_iHealth()) >= static_cast<float>(pl->GetMaxHealth()) * mult)
+		{
+			return false;
+		}
+
+		// Line of sight check
 		CTraceFilterHitscan filter{};
 		trace_t tr{};
-
 		H::AimUtils->Trace(local->GetShootPos(), pl->GetCenter(), (MASK_SHOT & ~CONTENTS_HITBOX), &filter, &tr);
 
 		return tr.fraction > 0.99f || tr.m_pEnt == pl;
 	};
 
-	if (potential.empty())
+	// 1. Gather all valid teammates that need healing
+	std::vector<C_TFPlayer*> teammates{};
+	for (const auto ent : H::Entities->GetGroup(EEntGroup::PLAYERS_TEAMMATES))
 	{
-		for (const auto ent : H::Entities->GetGroup(EEntGroup::PLAYERS_TEAMMATES))
+		if (!ent || ent == local)
 		{
-			if (!ent || ent == local)
-			{
-				continue;
-			}
+			continue;
+		}
 
-			auto pl{ent->As<C_TFPlayer>()};
+		auto pl{ent->As<C_TFPlayer>()};
 
-			if (!isPlayerGood(pl))
-			{
-				continue;
-			}
-
-			potential.push_back(pl);
+		if (isPlayerHealable(pl))
+		{
+			teammates.push_back(pl);
 		}
 	}
 
-	if ((cmd->tick_count % 2) && G::bCanPrimaryAttack && !potential.empty())
+	// 2. Sort by health percentage (lowest first)
+	C_TFPlayer* bestTarget = nullptr;
+	if (!teammates.empty())
 	{
-		for (int n{0}; n < static_cast<int>(potential.size()); n++)
-		{
-			const auto pl{potential[n]};
+		std::sort(teammates.begin(), teammates.end(), [](C_TFPlayer* a, C_TFPlayer* b) {
+			float pctA = static_cast<float>(a->m_iHealth()) / static_cast<float>(a->GetMaxHealth());
+			float pctB = static_cast<float>(b->m_iHealth()) / static_cast<float>(b->GetMaxHealth());
+			return pctA < pctB;
+		});
 
-			if (!isPlayerGood(pl))
-			{
-				potential.erase(potential.begin() + n);
-
-				continue;
-			}
-
-			const auto angle{Math::CalcAngle(local->GetShootPos(), pl->GetCenter())};
-
-			H::AimUtils->FixMovement(cmd, angle);
-
-			cmd->viewangles = angle;
-			cmd->buttons |= IN_ATTACK;
-
-			G::bPSilentAngles = true;
-
-			if (CFG::Misc_Accuracy_Improvements)
-			{
-				cmd->tick_count = TIME_TO_TICKS(pl->m_flSimulationTime() + SDKUtils::GetLerp());
-			}
-
-			break;
-		}
+		bestTarget = teammates.front();
 	}
 
+	// Get current active healing target from networked netvar
+	C_TFPlayer* currentTarget = medigun->m_hHealingTarget().Get() ? medigun->m_hHealingTarget().Get()->As<C_TFPlayer>() : nullptr;
+
+	// State variables for robust beam switching and target lock
+	static int s_ticksToRelease = 0;
+	static int s_switchCooldown = 0;
+	static C_TFPlayer* s_lastHealTarget = nullptr;
+
+	if (s_switchCooldown > 0)
+	{
+		s_switchCooldown--;
+	}
+
+	C_TFPlayer* targetToHeal = nullptr;
+
+	if (s_switchCooldown > 0)
+	{
+		// During cooldown, do not attempt to switch targets. Stick to current target if valid.
+		targetToHeal = (currentTarget && isPlayerHealable(currentTarget)) ? currentTarget : bestTarget;
+	}
 	else
 	{
-		cmd->buttons &= ~IN_ATTACK;
+		// We are allowed to evaluate switching
+		if (currentTarget && isPlayerHealable(currentTarget))
+		{
+			// Check if there is a critically injured teammate (<45% health)
+			C_TFPlayer* criticalTeammate = nullptr;
+			if (bestTarget)
+			{
+				float bestPct = static_cast<float>(bestTarget->m_iHealth()) / static_cast<float>(bestTarget->GetMaxHealth());
+				if (bestPct < 0.45f)
+				{
+					criticalTeammate = bestTarget;
+				}
+			}
+
+			float currentPct = static_cast<float>(currentTarget->m_iHealth()) / static_cast<float>(currentTarget->GetMaxHealth());
+
+			// Switch only if we have a critical teammate and our current target is relatively healthy (>60% health)
+			if (criticalTeammate && criticalTeammate != currentTarget && currentPct > 0.60f)
+			{
+				targetToHeal = criticalTeammate;
+			}
+			else
+			{
+				targetToHeal = currentTarget;
+			}
+		}
+		else
+		{
+			targetToHeal = bestTarget;
+		}
+	}
+
+	// 3. Process switching timers and healing
+	if (targetToHeal)
+	{
+		// Detect if we are changing our desired target (only allowed if cooldown is zero)
+		if (s_switchCooldown == 0 && targetToHeal != s_lastHealTarget)
+		{
+			s_lastHealTarget = targetToHeal;
+			s_ticksToRelease = 3;       // Release IN_ATTACK for 3 ticks to ensure server disconnects beam
+			s_switchCooldown = 20;      // 20 ticks (100ms) cooldown before we can switch targets again
+		}
+
+		// Aim at the selected target (or if in cooldown and target mismatched, aim at the actual target we are healing)
+		C_TFPlayer* aimTarget = targetToHeal;
+
+		// If we are currently healing someone else because of a targeting cone mismatch, aim at them to make it look natural and keep healing them
+		if (currentTarget && currentTarget != targetToHeal && s_switchCooldown > 0)
+		{
+			aimTarget = currentTarget;
+		}
+
+		const auto angle{Math::CalcAngle(local->GetShootPos(), aimTarget->GetCenter())};
+		H::AimUtils->FixMovement(cmd, angle);
+		cmd->viewangles = angle;
+		G::bPSilentAngles = true;
+
+		// Process attack buttons
+		if (s_ticksToRelease > 0)
+		{
+			s_ticksToRelease--;
+			cmd->buttons &= ~IN_ATTACK; // Force release to break medigun beam connection
+		}
+		else
+		{
+			cmd->buttons |= IN_ATTACK;  // Hold attack to connect/maintain beam
+		}
+
+		if (CFG::Misc_Accuracy_Improvements)
+		{
+			cmd->tick_count = TIME_TO_TICKS(aimTarget->m_flSimulationTime() + SDKUtils::GetLerp());
+		}
+	}
+	else
+	{
+		// No healable targets found. Keep healing current target to maintain overheals if they exist
+		if (currentTarget)
+		{
+			cmd->buttons |= IN_ATTACK;
+		}
+		else
+		{
+			cmd->buttons &= ~IN_ATTACK;
+		}
+		s_lastHealTarget = nullptr;
+		s_ticksToRelease = 0;
 	}
 }
 

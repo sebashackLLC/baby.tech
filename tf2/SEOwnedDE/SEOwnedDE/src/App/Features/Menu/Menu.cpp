@@ -4747,6 +4747,62 @@ void CMenu::DrawBinds()
 	}
 }
 
+void CMenu::DrawSplash()
+{
+	// Show a full-screen splash for SPLASH_DURATION seconds, then fade out over SPLASH_FADE seconds
+	static constexpr float SPLASH_DURATION = 2.0f;
+	static constexpr float SPLASH_FADE     = 0.6f;
+
+	static auto s_startTime = std::chrono::high_resolution_clock::now();
+	static bool s_done      = false;
+
+	if (s_done)
+		return;
+
+	auto now     = std::chrono::high_resolution_clock::now();
+	float elapsed = std::chrono::duration<float>(now - s_startTime).count();
+
+	float alpha = 1.0f;
+	if (elapsed >= SPLASH_DURATION + SPLASH_FADE)
+	{
+		s_done = true;
+		return;
+	}
+	else if (elapsed >= SPLASH_DURATION)
+	{
+		// Fade out
+		float t = (elapsed - SPLASH_DURATION) / SPLASH_FADE;
+		alpha = 1.0f - t;
+	}
+
+	byte a = static_cast<byte>(alpha * 255.0f);
+
+	int sw = H::Draw->GetScreenW();
+	int sh = H::Draw->GetScreenH();
+
+	// Light gray background
+	H::Draw->Rect(0, 0, sw, sh, Color_t{ 220, 220, 220, a });
+
+	int cx = sw / 2;
+	int cy = sh / 2;
+
+	// --- "BABY.TECH" bold title ---
+	const CFont &titleFont = H::Fonts->Get(EFonts::SplashTitle);
+
+	int tw = 0, th = 0;
+	I::MatSystemSurface->GetTextSize(titleFont.m_dwFont, L"BABY.TECH", tw, th);
+
+	H::Draw->String(titleFont, cx - tw / 2, cy - th, Color_t{ 30, 30, 30, a }, POS_DEFAULT, "BABY.TECH");
+
+	// --- subtitle ---
+	const CFont &subFont = H::Fonts->Get(EFonts::SplashSubtitle);
+
+	int sw2 = 0, sh2 = 0;
+	I::MatSystemSurface->GetTextSize(subFont.m_dwFont, L"the software you wish you didn't have", sw2, sh2);
+
+	H::Draw->String(subFont, cx - sw2 / 2, cy + 12, Color_t{ 80, 80, 80, a }, POS_DEFAULT, "the software you wish you didn't have");
+}
+
 CMenu::CMenu()
 {
 	/*m_strConfigPath = std::filesystem::current_path().string() + "\\SEOwnedDE\\configs";

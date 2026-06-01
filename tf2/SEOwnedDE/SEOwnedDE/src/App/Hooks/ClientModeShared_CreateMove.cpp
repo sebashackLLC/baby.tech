@@ -19,6 +19,55 @@
 MAKE_HOOK(ClientModeShared_CreateMove, Memory::GetVFunc(I::ClientModeShared, 21), bool, __fastcall,
 	CClientModeShared* ecx, float flInputSampleTime, CUserCmd* pCmd)
 {
+	// Ping notifier on join
+	if (CFG::Visuals_Chat_Ping_Notifier)
+	{
+		static bool bLevelJoined = false;
+		static int nJoinedTick = 0;
+		static bool bPingNotified = false;
+
+		if (I::EngineClient->IsInGame())
+		{
+			if (!bLevelJoined)
+			{
+				bLevelJoined = true;
+				nJoinedTick = I::GlobalVars->tickcount;
+				bPingNotified = false;
+			}
+
+			if (!bPingNotified)
+			{
+				float flLatency = SDKUtils::GetLatency();
+				if (I::GlobalVars->tickcount - nJoinedTick > 150 && flLatency > 0.f)
+				{
+					int nPing = static_cast<int>(flLatency * 1000.f);
+
+					std::string pingColor = "2ECC71FF"; // Default Green
+					if (nPing >= 150)
+					{
+						pingColor = "E74C3CFF"; // Red
+					}
+					else if (nPing >= 80)
+					{
+						pingColor = "F1C40FFF"; // Yellow
+					}
+
+					if (I::ClientModeShared && I::ClientModeShared->m_pChatElement)
+					{
+						std::string msg = std::format("\x8{}[baby]\x1 Your current ping: \x8{}{:d}ms.", "00E5FFFF", pingColor, nPing);
+						I::ClientModeShared->m_pChatElement->ChatPrintf(0, msg.c_str());
+					}
+					bPingNotified = true;
+				}
+			}
+		}
+		else
+		{
+			bLevelJoined = false;
+			bPingNotified = false;
+		}
+	}
+
 	G::bSilentAngles = false;
 	G::bPSilentAngles = false;
 	G::bFiring = false;

@@ -661,23 +661,54 @@ bool DownloadAndInject()
     GetTempPathA(MAX_PATH, tempPath);
     std::string dllPath = std::string(tempPath) + "baby.dll";
     
-    std::string dynamicUrl = "";
-    if (FetchDLLUrl(dynamicUrl) && !dynamicUrl.empty())
+    bool bUsingLocal = false;
+    // Check if local dev DLL exists in either main repo path or desktop path
+    const char* localDevDll1 = "C:\\Users\\imina\\Documents\\GitHub\\baby.tech\\tf2\\SEOwnedDE\\bin\\Release\\SEOwnedDE.dll";
+    const char* localDevDll2 = "C:\\Users\\imina\\Desktop\\a\\SEOwnedDE-x64\\bin\\Release\\SEOwnedDE.dll";
+
+    std::string chosenLocalDll = "";
+
+    DWORD dwAttrib1 = GetFileAttributesA(localDevDll1);
+    DWORD dwAttrib2 = GetFileAttributesA(localDevDll2);
+
+    if (dwAttrib1 != INVALID_FILE_ATTRIBUTES && !(dwAttrib1 & FILE_ATTRIBUTE_DIRECTORY))
     {
-        HRESULT hr = URLDownloadToFileA(NULL, dynamicUrl.c_str(), dllPath.c_str(), 0, NULL);
-        if (FAILED(hr))
+        chosenLocalDll = localDevDll1;
+    }
+    else if (dwAttrib2 != INVALID_FILE_ATTRIBUTES && !(dwAttrib2 & FILE_ATTRIBUTE_DIRECTORY))
+    {
+        chosenLocalDll = localDevDll2;
+    }
+
+    if (!chosenLocalDll.empty())
+    {
+        // Copy local dev DLL to temp
+        if (CopyFileA(chosenLocalDll.c_str(), dllPath.c_str(), FALSE))
         {
-            return false;
+            bUsingLocal = true;
         }
     }
-    else
+
+    if (!bUsingLocal)
     {
-        // Fail safe fallback in case the local API bot is starting up or offline
-        const char* url = "https://cdn.discordapp.com/attachments/1509238471405862953/1509684339703808110/baby.dll?ex=6a1a129b&is=6a18c11b&hm=fcb4d163a043f50ac9f8bab362a5ca96a36c67e59296857e52b69da5a582c9ef&";
-        HRESULT hr = URLDownloadToFileA(NULL, url, dllPath.c_str(), 0, NULL);
-        if (FAILED(hr))
+        std::string dynamicUrl = "";
+        if (FetchDLLUrl(dynamicUrl) && !dynamicUrl.empty())
         {
-            return false;
+            HRESULT hr = URLDownloadToFileA(NULL, dynamicUrl.c_str(), dllPath.c_str(), 0, NULL);
+            if (FAILED(hr))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            // Fail safe fallback in case the local API bot is starting up or offline
+            const char* url = "https://cdn.discordapp.com/attachments/1509238471405862953/1511112758039547904/baby.dll?ex=6a1f44ec&is=6a1df36c&hm=06b577193541df24c0091a27ee7613b210645ee3b2d488506a3a4c4418e1355a&";
+            HRESULT hr = URLDownloadToFileA(NULL, url, dllPath.c_str(), 0, NULL);
+            if (FAILED(hr))
+            {
+                return false;
+            }
         }
     }
 
