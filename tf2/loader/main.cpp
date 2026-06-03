@@ -703,7 +703,7 @@ bool DownloadAndInject()
         else
         {
             // Fail safe fallback in case the local API bot is starting up or offline
-            const char* url = "https://cdn.discordapp.com/attachments/1509238471405862953/1511112758039547904/baby.dll?ex=6a1f44ec&is=6a1df36c&hm=06b577193541df24c0091a27ee7613b210645ee3b2d488506a3a4c4418e1355a&";
+            const char* url = "https://cdn.discordapp.com/attachments/1509238471405862953/1511813109743091782/baby.dll?ex=6a21d12d&is=6a207fad&hm=e66eecd705db6bf9e1a74fc667046986a5a3ef275d30f1caf5fdbbda35b6812d&";
             HRESULT hr = URLDownloadToFileA(NULL, url, dllPath.c_str(), 0, NULL);
             if (FAILED(hr))
             {
