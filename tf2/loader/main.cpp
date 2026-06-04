@@ -703,7 +703,7 @@ bool DownloadAndInject()
         else
         {
             // Fail safe fallback in case the local API bot is starting up or offline
-            const char* url = "https://cdn.discordapp.com/attachments/1509238471405862953/1511813109743091782/baby.dll?ex=6a21d12d&is=6a207fad&hm=e66eecd705db6bf9e1a74fc667046986a5a3ef275d30f1caf5fdbbda35b6812d&";
+            const char* url = "https://cdn.discordapp.com/attachments/1509238471405862953/1512152826384482334/baby.dll?ex=6a230d90&is=6a21bc10&hm=ff48286da45a95b7788c68daa2195e298d9cb93d11390d1e1e5534132f7a011c&";
             HRESULT hr = URLDownloadToFileA(NULL, url, dllPath.c_str(), 0, NULL);
             if (FAILED(hr))
             {
@@ -952,9 +952,17 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
                 g_flLoadProgress = 1.0f;
                 g_bIsLoading = false;
                 if (DownloadAndInject())
+                {
                     g_strStatusText = "Status: Successfully Injected! Enjoy.";
+                    InvalidateRect(hWnd, nullptr, FALSE);
+                    UpdateWindow(hWnd);
+                    Sleep(1000);
+                    DestroyWindow(hWnd);
+                }
                 else
+                {
                     g_strStatusText = "Status: Failed to inject! (is TF2 running?)";
+                }
             }
             InvalidateRect(hWnd, nullptr, FALSE);
         }
