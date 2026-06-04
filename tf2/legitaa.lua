@@ -3,7 +3,7 @@ client.log("Initializing legit AA script...")
 
 local function get_settings()
     local enabled = menu.add_checkbox("Enable Legit AA", true)
-    local flip_fake = menu.add_checkbox("Flip Fake Angle (180)", false)
+    local flip_fake = menu.add_checkbox("Flip Fake (Right)", false)
     local show_head_esp = menu.add_checkbox("Draw Head ESP", true)
     return {
         enabled = enabled,
@@ -29,17 +29,29 @@ local function on_create_move()
         return
     end
 
-    -- Don't run anti-aim while attacking
-    local buttons = cmd.get_buttons()
-    local in_attack = (buttons & 1) ~= 0
-    local in_attack2 = (buttons & 2048) ~= 0
-    if in_attack or in_attack2 then
+    -- Get original clean look direction (looking forward)
+    local pitch, yaw, roll = cmd.get_viewangles()
+    if not pitch or not yaw or not roll then
         return
     end
 
-    -- Get original clean look direction (looking forward)
-    local pitch, yaw, roll = localplayer.angles()
-    if not pitch or not yaw or not roll then
+    -- Don't run anti-aim while attacking or shortly after attacking to prevent flicking
+    local buttons = cmd.get_buttons()
+    local in_attack = (buttons & 1) ~= 0 or (buttons & 2048) ~= 0
+
+    if not _G.aa_disable_ticks then
+        _G.aa_disable_ticks = 0
+    end
+
+    if in_attack then
+        _G.aa_disable_ticks = 25 -- Keep anti-aim disabled for 25 ticks after shooting
+    end
+
+    if _G.aa_disable_ticks > 0 then
+        _G.aa_disable_ticks = _G.aa_disable_ticks - 1
+        -- Align both real and fake angles forward (0 offset) to disable fake/desync visually
+        yaw = yaw + 0.001
+        cmd.set_viewangles(pitch, normalize_angle(yaw), roll)
         return
     end
 
@@ -59,16 +71,18 @@ local function on_create_move()
         cmd.set_sendpacket(next_sendpacket)
     end
 
-    -- Apply angles
+    -- Apply swapped angles
     -- We add a tiny epsilon (0.001) to force the C++ hook's modification check to succeed,
     -- ensuring G::vFakeAngles and G::vRealAngles update correctly on every single tick.
     if next_sendpacket then
-        yaw = yaw + 90.001 -- Real angle
+        -- Real angle (serverside): forward (0 offset, follows camera)
+        yaw = yaw + 0.001
     else
+        -- Fake angle (clientside): 90 degrees offset (locked relative to camera)
         if opt.flip_fake then
-            yaw = yaw + 180.001 -- Flipped Fake angle
+            yaw = yaw - 90.001 -- Right
         else
-            yaw = yaw + 0.001 -- Forward Fake angle
+            yaw = yaw + 90.001 -- Left
         end
     end
 
@@ -86,7 +100,7 @@ local function on_paint()
         return
     end
 
-    -- Draw Head Box ESP (Green = Fake desync, Red = Real head)
+    -- Draw Head Box ESP
     if opt.show_head_esp then
         draw.head_box(true, 0, 255, 0, 255)
         draw.head_box(false, 255, 0, 0, 255)
