@@ -21,12 +21,43 @@ local espNameEnabled = true
 local espHealthEnabled = true
 local espWeaponEnabled = true
 local espOutlineEnabled = false
-
-local noclipEnabled = false
-local noclipBind = Enum.KeyCode.N
 local flyEnabled = false
 local flyBind = Enum.KeyCode.F
 local flySpeed = 50
+
+-- Customizable ESP Variables
+local espTracersEnabled = false
+local espBoxThickness = 1
+local espTextSize = 16
+local espBoxColor = Color3.fromRGB(255, 255, 255)
+local espNameColor = Color3.fromRGB(255, 255, 255)
+local espToolColor = Color3.fromRGB(255, 255, 255)
+local espTracerColor = Color3.fromRGB(255, 255, 255)
+local espHighlightColor = Color3.fromRGB(255, 255, 255)
+
+-- Lighting & World Overrides Variables
+local Lighting = game:GetService("Lighting")
+local originalLighting = {
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    FogEnd = Lighting.FogEnd,
+    FogColor = Lighting.FogColor
+}
+
+local worldAmbientOverride = false
+local worldAmbientColor = Color3.fromRGB(128, 128, 128)
+local worldOutdoorAmbientOverride = false
+local worldOutdoorAmbientColor = Color3.fromRGB(128, 128, 128)
+local worldBrightnessOverride = false
+local worldBrightnessVal = 2
+local worldTimeOverride = false
+local worldTimeVal = 14
+local worldFogOverride = false
+local worldFogEndVal = 100000
+local worldFogColorOverride = false
+local worldFogColor = Color3.fromRGB(128, 128, 128)
 
 local aimbotEnabled = false
 local aimbotHolding = false
@@ -131,6 +162,7 @@ local function createESP(player)
         toolText = Drawing.new("Text"),
         healthBarOutline = Drawing.new("Square"),
         healthBar = Drawing.new("Square"),
+        tracer = Drawing.new("Line"),
         highlight = nil,
         _cache = {
             boxOutline = {},
@@ -138,7 +170,8 @@ local function createESP(player)
             nameText = {},
             toolText = {},
             healthBarOutline = {},
-            healthBar = {}
+            healthBar = {},
+            tracer = {}
         }
     }
     
@@ -154,7 +187,7 @@ local function createESP(player)
     initProp("boxOutline", "ZIndex", 1)
     
     initProp("box", "Thickness", 1)
-    initProp("box", "Color", Color3.fromRGB(255, 255, 255))
+    initProp("box", "Color", espBoxColor)
     initProp("box", "Filled", false)
     initProp("box", "Visible", false)
     initProp("box", "ZIndex", 2)
@@ -172,20 +205,25 @@ local function createESP(player)
     initProp("healthBar", "ZIndex", 2)
 
     initProp("nameText", "Text", player.DisplayName or player.Name)
-    initProp("nameText", "Size", 16)
-    initProp("nameText", "Color", Color3.new(1, 1, 1))
+    initProp("nameText", "Size", espTextSize)
+    initProp("nameText", "Color", espNameColor)
     initProp("nameText", "Center", true)
     initProp("nameText", "Outline", true)
     initProp("nameText", "Visible", false)
     initProp("nameText", "ZIndex", 3)
     
     initProp("toolText", "Text", "")
-    initProp("toolText", "Size", 14)
-    initProp("toolText", "Color", Color3.fromRGB(255, 255, 255))
+    initProp("toolText", "Size", espTextSize - 2)
+    initProp("toolText", "Color", espToolColor)
     initProp("toolText", "Center", true)
     initProp("toolText", "Outline", true)
     initProp("toolText", "Visible", false)
     initProp("toolText", "ZIndex", 3)
+
+    initProp("tracer", "Thickness", espBoxThickness)
+    initProp("tracer", "Color", espTracerColor)
+    initProp("tracer", "Visible", false)
+    initProp("tracer", "ZIndex", 1)
 
     espObjects[player] = esp
 end
@@ -195,8 +233,8 @@ local function removeESP(player)
         for key, drawing in pairs(espObjects[player]) do
             if key == "highlight" then
                 if drawing then drawing:Destroy() end
-            elseif key ~= "_cache" then
-                drawing:Remove()
+            elseif key ~= "_cache" and key ~= "charCache" and key ~= "lastHealth" then
+                pcall(function() drawing:Remove() end)
             end
         end
         espObjects[player] = nil
@@ -290,6 +328,7 @@ renderSteppedConn = RunService.RenderStepped:Connect(function()
             setProp("healthBar", "Visible", false)
             setProp("nameText", "Visible", false)
             setProp("toolText", "Visible", false)
+            setProp("tracer", "Visible", false)
         end
 
         if not espEnabled then
@@ -337,7 +376,7 @@ renderSteppedConn = RunService.RenderStepped:Connect(function()
                     if esp.highlight then esp.highlight:Destroy() end
                     local hl = Instance.new("Highlight")
                     hl.FillTransparency = 1
-                    hl.OutlineColor = Color3.new(1, 1, 1)
+                    hl.OutlineColor = espHighlightColor
                     hl.OutlineTransparency = 0
                     hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
                     hl.Parent = esp.charCache.char
@@ -345,6 +384,9 @@ renderSteppedConn = RunService.RenderStepped:Connect(function()
                 end
                 if not esp.highlight.Enabled then
                     esp.highlight.Enabled = true
+                end
+                if esp.highlight.OutlineColor ~= espHighlightColor then
+                    esp.highlight.OutlineColor = espHighlightColor
                 end
             else
                 if esp.highlight and esp.highlight.Enabled then
@@ -356,6 +398,7 @@ renderSteppedConn = RunService.RenderStepped:Connect(function()
             local topVector, onScreen = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0))
             
             if onScreen then
+                local viewport = Camera.ViewportSize
                 local bottomVector = Camera:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3, 0))
                 
                 local boxHeight = math_floor(bottomVector.Y - topVector.Y)
@@ -366,8 +409,11 @@ renderSteppedConn = RunService.RenderStepped:Connect(function()
                 
                 setProp("boxOutline", "Position", boxPos)
                 setProp("boxOutline", "Size", boxSize)
+                setProp("boxOutline", "Thickness", espBoxThickness + 2)
                 setProp("box", "Position", boxPos)
                 setProp("box", "Size", boxSize)
+                setProp("box", "Thickness", espBoxThickness)
+                setProp("box", "Color", espBoxColor)
                 
                 local healthPercent = humanoid.Health / humanoid.MaxHealth
                 local healthBarWidth = 2
@@ -387,15 +433,30 @@ renderSteppedConn = RunService.RenderStepped:Connect(function()
                 local hbColor = Color3.fromHSV(healthPercent * 0.3, 1, 1)
                 setProp("healthBar", "Color", hbColor)
 
-                local namePos = Vector2.new(math_floor(topVector.X), math_floor(topVector.Y - 18))
+                local namePos = Vector2.new(math_floor(topVector.X), math_floor(topVector.Y - espTextSize - 2))
                 setProp("nameText", "Position", namePos)
+                setProp("nameText", "Color", espNameColor)
+                setProp("nameText", "Size", espTextSize)
                 
                 local equippedTool = esp.charCache.char:FindFirstChildOfClass("Tool")
                 local toolName = equippedTool and equippedTool.Name or "None"
                 setProp("toolText", "Text", toolName)
+                setProp("toolText", "Color", espToolColor)
+                setProp("toolText", "Size", espTextSize - 2)
                 
                 local toolPos = Vector2.new(math_floor(topVector.X), math_floor(bottomVector.Y + 2))
                 setProp("toolText", "Position", toolPos)
+                
+                -- Tracer Logic
+                if espTracersEnabled then
+                    setProp("tracer", "From", Vector2.new(viewport.X / 2, viewport.Y))
+                    setProp("tracer", "To", Vector2.new(bottomVector.X, bottomVector.Y))
+                    setProp("tracer", "Color", espTracerColor)
+                    setProp("tracer", "Thickness", espBoxThickness)
+                    setProp("tracer", "Visible", true)
+                else
+                    setProp("tracer", "Visible", false)
+                end
                 
                 -- Component Toggles
                 if espBoxEnabled then
@@ -510,32 +571,6 @@ orbitConn = RunService.Stepped:Connect(function(_, deltaTime)
 end)
 
 -- =========================================
--- NoClip (Walk through walls)
--- =========================================
-local wasNoclip = false
-local steppedConn
-steppedConn = RunService.Stepped:Connect(function()
-    if isUnloaded then return end
-    if noclipEnabled and LocalPlayer.Character then
-        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = false
-            end
-        end
-        wasNoclip = true
-    elseif wasNoclip and LocalPlayer.Character then
-        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                if part.Name == "HumanoidRootPart" or part.Name == "Torso" or part.Name == "UpperTorso" or part.Name == "LowerTorso" or part.Name == "Head" then
-                    part.CanCollide = true
-                end
-            end
-        end
-        wasNoclip = false
-    end
-end)
-
--- =========================================
 -- Force Emotes
 -- =========================================
 local function forceEmote(emoteName)
@@ -581,14 +616,12 @@ table.insert(extraDrawings, watermarkRest)
 -- Keybinds List
 local keybindList = {
     title = Drawing.new("Text"),
-    noclip = Drawing.new("Text"),
     esp = Drawing.new("Text"),
     fly = Drawing.new("Text"),
     aimbot = Drawing.new("Text"),
     orbit = Drawing.new("Text")
 }
 table.insert(extraDrawings, keybindList.title)
-table.insert(extraDrawings, keybindList.noclip)
 table.insert(extraDrawings, keybindList.esp)
 table.insert(extraDrawings, keybindList.fly)
 table.insert(extraDrawings, keybindList.aimbot)
@@ -600,7 +633,7 @@ keybindList.title.Color = Color3.fromRGB(85, 170, 255)
 keybindList.title.Outline = true
 keybindList.title.Visible = true
 
-for _, item in pairs({"noclip", "esp", "fly", "aimbot", "orbit"}) do
+for _, item in pairs({"esp", "fly", "aimbot", "orbit"}) do
     keybindList[item].Size = 16
     keybindList[item].Outline = true
     keybindList[item].Visible = true
@@ -638,7 +671,6 @@ local function unloadScript()
     
     Library:Unload()
     if renderSteppedConn then renderSteppedConn:Disconnect() end
-    if steppedConn then steppedConn:Disconnect() end
     if flyConn then flyConn:Disconnect() end
     if orbitConn then orbitConn:Disconnect() end
     if hudSteppedConn then hudSteppedConn:Disconnect() end
@@ -646,7 +678,6 @@ local function unloadScript()
     if keyReleaseConn then keyReleaseConn:Disconnect() end
     
     espEnabled = false
-    noclipEnabled = false
     aimbotEnabled = false
     orbitEnabled = false
     toggleFly(false)
@@ -655,8 +686,8 @@ local function unloadScript()
         for key, drawing in pairs(esp) do
             if key == "highlight" then
                 if drawing then drawing:Destroy() end
-            elseif key ~= "_cache" then
-                drawing:Remove()
+            elseif key ~= "_cache" and key ~= "charCache" and key ~= "lastHealth" then
+                pcall(function() drawing:Remove() end)
             end
         end
     end
@@ -665,6 +696,14 @@ local function unloadScript()
     for _, drawing in pairs(extraDrawings) do
         drawing:Remove()
     end
+
+    -- Restore Lighting Defaults
+    Lighting.Ambient = originalLighting.Ambient
+    Lighting.OutdoorAmbient = originalLighting.OutdoorAmbient
+    Lighting.Brightness = originalLighting.Brightness
+    Lighting.ClockTime = originalLighting.ClockTime
+    Lighting.FogEnd = originalLighting.FogEnd
+    Lighting.FogColor = originalLighting.FogColor
 end
 
 
@@ -689,28 +728,23 @@ hudSteppedConn = RunService.RenderStepped:Connect(function()
     -- Update Keybinds position and text dynamically
     keybindList.title.Position = Vector2.new(20, viewport.Y / 2 - 80)
     
-    local ncKeyName = noclipBind and noclipBind.Name or "None"
-    keybindList.noclip.Text = "[" .. ncKeyName .. "] NoClip: " .. (noclipEnabled and "ON" or "OFF")
-    keybindList.noclip.Color = noclipEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
-    keybindList.noclip.Position = Vector2.new(20, viewport.Y / 2 - 60)
-    
     keybindList.esp.Text = "ESP: " .. (espEnabled and "ON" or "OFF")
     keybindList.esp.Color = espEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
-    keybindList.esp.Position = Vector2.new(20, viewport.Y / 2 - 44)
+    keybindList.esp.Position = Vector2.new(20, viewport.Y / 2 - 64)
 
     local fKeyName = flyBind and flyBind.Name or "None"
     keybindList.fly.Text = "[" .. fKeyName .. "] CFrame Fly: " .. (flyEnabled and "ON" or "OFF")
     keybindList.fly.Color = flyEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
-    keybindList.fly.Position = Vector2.new(20, viewport.Y / 2 - 28)
+    keybindList.fly.Position = Vector2.new(20, viewport.Y / 2 - 48)
 
     local aimKeyName = aimbotBind and aimbotBind.Name or "None"
     keybindList.aimbot.Text = "[" .. aimKeyName .. "] Lock: " .. (aimbotEnabled and "ON" or "OFF") .. (aimbotHolding and " [LOCKED]" or "")
     keybindList.aimbot.Color = aimbotEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
-    keybindList.aimbot.Position = Vector2.new(20, viewport.Y / 2 - 12)
+    keybindList.aimbot.Position = Vector2.new(20, viewport.Y / 2 - 32)
 
     keybindList.orbit.Text = "[Orbit] " .. orbitTargetName .. ": " .. (orbitEnabled and "ON" or "OFF")
     keybindList.orbit.Color = orbitEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
-    keybindList.orbit.Position = Vector2.new(20, viewport.Y / 2 + 4)
+    keybindList.orbit.Position = Vector2.new(20, viewport.Y / 2 - 16)
     
     -- Update YNW Thugs List
     ynwTitle.Position = Vector2.new(viewport.X - 250, viewport.Y / 2 - 50)
@@ -732,6 +766,14 @@ hudSteppedConn = RunService.RenderStepped:Connect(function()
     for i = drawIndex, #ynwDrawings do
         ynwDrawings[i].Visible = false
     end
+
+    -- Enforce Lighting/World Overrides dynamically
+    if worldAmbientOverride then Lighting.Ambient = worldAmbientColor end
+    if worldOutdoorAmbientOverride then Lighting.OutdoorAmbient = worldOutdoorAmbientColor end
+    if worldBrightnessOverride then Lighting.Brightness = worldBrightnessVal end
+    if worldTimeOverride then Lighting.ClockTime = worldTimeVal end
+    if worldFogOverride then Lighting.FogEnd = worldFogEndVal end
+    if worldFogColorOverride then Lighting.FogColor = worldFogColor end
 end)
 
 
@@ -752,8 +794,55 @@ VisualsSection:AddToggle({ Name = "Name ESP", Value = true, Callback = function(
 VisualsSection:AddToggle({ Name = "Health ESP", Value = true, Callback = function(s) espHealthEnabled = s end })
 VisualsSection:AddToggle({ Name = "Weapon ESP", Value = true, Callback = function(s) espWeaponEnabled = s end })
 VisualsSection:AddToggle({ Name = "Outline / Highlight", Value = false, Callback = function(s) espOutlineEnabled = s end })
-
+VisualsSection:AddToggle({ Name = "Tracers ESP", Value = false, Callback = function(s) espTracersEnabled = s end })
 VisualsSection:AddSlider({Name = "Render Distance", Value = 1500, Min = 50, Max = 10000, Callback = function(v) espRenderDistance = v end})
+
+local LightingSection = VisualsTab:CreateSection({Name = "World Visuals (Lighting)", Side = "Left"})
+LightingSection:AddToggle({Name = "Time Override", Value = false, Callback = function(s)
+    worldTimeOverride = s
+    if not s then Lighting.ClockTime = originalLighting.ClockTime end
+end})
+LightingSection:AddSlider({Name = "Time of Day", Value = 14, Min = 0, Max = 23, Callback = function(v) worldTimeVal = v end})
+
+LightingSection:AddToggle({Name = "Brightness Override", Value = false, Callback = function(s)
+    worldBrightnessOverride = s
+    if not s then Lighting.Brightness = originalLighting.Brightness end
+end})
+LightingSection:AddSlider({Name = "Brightness", Value = 2, Min = 0, Max = 10, Callback = function(v) worldBrightnessVal = v end})
+
+LightingSection:AddToggle({Name = "Fog Distance Override", Value = false, Callback = function(s)
+    worldFogOverride = s
+    if not s then Lighting.FogEnd = originalLighting.FogEnd end
+end})
+LightingSection:AddSlider({Name = "Fog End", Value = 100000, Min = 100, Max = 100000, Callback = function(v) worldFogEndVal = v end})
+
+local ESPStylingSection = VisualsTab:CreateSection({Name = "ESP Colors & Styling", Side = "Right"})
+ESPStylingSection:AddSlider({Name = "Box Thickness", Value = 1, Min = 1, Max = 5, Callback = function(v) espBoxThickness = v end})
+ESPStylingSection:AddSlider({Name = "Text Size", Value = 16, Min = 10, Max = 24, Callback = function(v) espTextSize = v end})
+ESPStylingSection:AddColorpicker({Name = "Box Color", Value = Color3.fromRGB(255, 255, 255), Callback = function(c) espBoxColor = c end})
+ESPStylingSection:AddColorpicker({Name = "Name Color", Value = Color3.fromRGB(255, 255, 255), Callback = function(c) espNameColor = c end})
+ESPStylingSection:AddColorpicker({Name = "Tool Color", Value = Color3.fromRGB(255, 255, 255), Callback = function(c) espToolColor = c end})
+ESPStylingSection:AddColorpicker({Name = "Outline/Highlight Color", Value = Color3.fromRGB(255, 255, 255), Callback = function(c) espHighlightColor = c end})
+ESPStylingSection:AddColorpicker({Name = "Tracer Color", Value = Color3.fromRGB(255, 255, 255), Callback = function(c) espTracerColor = c end})
+
+local ColorOverridesSection = VisualsTab:CreateSection({Name = "World Visuals (Colors)", Side = "Right"})
+ColorOverridesSection:AddToggle({Name = "Ambient Override", Value = false, Callback = function(s)
+    worldAmbientOverride = s
+    if not s then Lighting.Ambient = originalLighting.Ambient end
+end})
+ColorOverridesSection:AddColorpicker({Name = "Ambient Color", Value = Color3.fromRGB(128, 128, 128), Callback = function(c) worldAmbientColor = c end})
+
+ColorOverridesSection:AddToggle({Name = "Outdoor Ambient Override", Value = false, Callback = function(s)
+    worldOutdoorAmbientOverride = s
+    if not s then Lighting.OutdoorAmbient = originalLighting.OutdoorAmbient end
+end})
+ColorOverridesSection:AddColorpicker({Name = "Outdoor Ambient Color", Value = Color3.fromRGB(128, 128, 128), Callback = function(c) worldOutdoorAmbientColor = c end})
+
+ColorOverridesSection:AddToggle({Name = "Fog Color Override", Value = false, Callback = function(s)
+    worldFogColorOverride = s
+    if not s then Lighting.FogColor = originalLighting.FogColor end
+end})
+ColorOverridesSection:AddColorpicker({Name = "Fog Color", Value = Color3.fromRGB(128, 128, 128), Callback = function(c) worldFogColor = c end})
 
 -- Combat Tab
 local CombatTab = Window:CreateTab({Name = "Combat"})
@@ -795,12 +884,15 @@ HitsoundSection:AddSlider({Name = "Volume", Value = 1, Min = 1, Max = 10, Callba
 -- Movement
 local MovementTab = Window:CreateTab({Name = "Movement"})
 local MovementSection = MovementTab:CreateSection({Name = "Movement", Side = "Left"})
-local noclipToggle = MovementSection:AddToggle({Name = "NoClip", Value = false, Callback = function(s) noclipEnabled = s end})
-MovementSection:AddKeybind({Name = "NoClip Rebind", Value = noclipBind, Callback = function(k) noclipBind = k end})
 
 local flyToggle = MovementSection:AddToggle({Name = "CFrame Fly", Value = false, Callback = function(s) toggleFly(s) end})
 MovementSection:AddKeybind({Name = "Fly Rebind", Value = flyBind, Callback = function(k) flyBind = k end})
 MovementSection:AddSlider({Name = "Fly Speed", Value = 50, Min = 10, Max = 200, Callback = function(v) flySpeed = v end})
+
+local AdminSection = MovementTab:CreateSection({Name = "Admin Utility", Side = "Right"})
+AdminSection:AddButton({Name = "Load Infinite Yield", Callback = function()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+end})
 
 -- Handle Binds Natively using dynamic variables
 keyInputConn = UserInputService.InputBegan:Connect(function(input, gpe)
@@ -809,10 +901,7 @@ keyInputConn = UserInputService.InputBegan:Connect(function(input, gpe)
             lastClickTime = tick()
         end
         
-        if input.KeyCode == noclipBind then
-            noclipEnabled = not noclipEnabled
-            if noclipToggle and noclipToggle.Set then noclipToggle:Set(noclipEnabled) end
-        elseif input.KeyCode == flyBind then
+        if input.KeyCode == flyBind then
             flyEnabled = not flyEnabled
             toggleFly(flyEnabled)
             if flyToggle and flyToggle.Set then flyToggle:Set(flyEnabled) end
