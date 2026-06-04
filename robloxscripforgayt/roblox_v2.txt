@@ -1,0 +1,855 @@
+-- ESP and NoClip Script for Roblox with Pepsi UI
+-- Optimized Edition + CFrame Fly + Rebindable Keys + ESP Distance + Component Toggles + Outline + Watermark + Aimbot + Orbit
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Load Pepsi UI Library
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/GhostDuckyy/UI-Libraries/main/Pepsi/source.lua"))()
+
+-- Variables
+local espEnabled = false
+local espRenderDistance = 1500
+
+-- Component Toggles
+local espBoxEnabled = true
+local espNameEnabled = true
+local espHealthEnabled = true
+local espWeaponEnabled = true
+local espOutlineEnabled = false
+
+local noclipEnabled = false
+local noclipBind = Enum.KeyCode.N
+local flyEnabled = false
+local flyBind = Enum.KeyCode.F
+local flySpeed = 50
+
+local aimbotEnabled = false
+local aimbotHolding = false
+local aimbotBind = Enum.KeyCode.E
+local aimbotTargetPart = "Head"
+local aimbotSmoothness = 1
+local currentAimbotTarget = nil
+
+local orbitEnabled = false
+local orbitTargetName = "None"
+local orbitSpeed = 5
+local orbitRadius = 10
+local orbitHeight = 0
+
+local hitsoundEnabled = false
+local hitsoundVolume = 1
+local hitsoundId = "rbxassetid://5043539486"
+local lastClickTime = 0
+
+local isUnloaded = false
+local espObjects = {}
+local extraDrawings = {} -- Used to keep track of drawings to remove on unload
+local thugCache = {} -- Cache for YNW Thugs to prevent string checks every frame
+
+-- Hook metatable to spoof collision properties for client-side anti-cheats
+local oldIndex
+local hookSuccess, hookError = pcall(function()
+    if hookmetamethod then
+        oldIndex = hookmetamethod(game, "__index", function(self, key)
+            if not checkcaller() and noclipEnabled and typeof(self) == "Instance" and self:IsA("BasePart") then
+                if key == "CanCollide" or key == "CanTouch" or key == "CanQuery" then
+                    if LocalPlayer.Character and self:IsDescendantOf(LocalPlayer.Character) then
+                        return true
+                    end
+                end
+            end
+            return oldIndex(self, key)
+        end)
+    end
+end)
+
+-- =========================================
+-- Combat System Helpers
+-- =========================================
+local function isPlayerThug(player)
+    if thugCache[player] ~= nil then return thugCache[player] end
+    local isThug = false
+    local ynwTargets = {"cookiecat9567", "byte_beast27"}
+    for _, target in ipairs(ynwTargets) do
+        if string.lower(player.Name) == target or string.lower(player.DisplayName) == target then
+            isThug = true
+            break
+        end
+    end
+    thugCache[player] = isThug
+    return isThug
+end
+
+local function getClosestPlayerToMouse()
+    local closestDist = math.huge
+    local closestPlayer = nil
+    local mousePos = UserInputService:GetMouseLocation()
+    local camCFramePos = Camera.CFrame.Position
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            local char = player.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local humanoid = char:FindFirstChildOfClass("Humanoid")
+                if humanoid and humanoid.Health > 0 then
+                    local hrp = char.HumanoidRootPart
+                    local distance = (camCFramePos - hrp.Position).Magnitude
+                    
+                    if distance <= espRenderDistance then
+                        local vector, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+                        if onScreen then
+                            local dist = (Vector2.new(vector.X, vector.Y) - mousePos).Magnitude
+                            if dist < closestDist then
+                                closestDist = dist
+                                closestPlayer = player
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+
+-- =========================================
+-- 2D Box ESP with Name, Weapon & Healthbar
+-- =========================================
+local function createESP(player)
+    if player == LocalPlayer then return end
+    
+    local esp = {
+        boxOutline = Drawing.new("Square"),
+        box = Drawing.new("Square"),
+        nameText = Drawing.new("Text"),
+        toolText = Drawing.new("Text"),
+        healthBarOutline = Drawing.new("Square"),
+        healthBar = Drawing.new("Square"),
+        highlight = nil,
+        _cache = {
+            boxOutline = {},
+            box = {},
+            nameText = {},
+            toolText = {},
+            healthBarOutline = {},
+            healthBar = {}
+        }
+    }
+    
+    local function initProp(obj, prop, val)
+        esp[obj][prop] = val
+        esp._cache[obj][prop] = val
+    end
+    
+    initProp("boxOutline", "Thickness", 3)
+    initProp("boxOutline", "Color", Color3.new(0, 0, 0))
+    initProp("boxOutline", "Filled", false)
+    initProp("boxOutline", "Visible", false)
+    initProp("boxOutline", "ZIndex", 1)
+    
+    initProp("box", "Thickness", 1)
+    initProp("box", "Color", Color3.fromRGB(255, 255, 255))
+    initProp("box", "Filled", false)
+    initProp("box", "Visible", false)
+    initProp("box", "ZIndex", 2)
+    
+    initProp("healthBarOutline", "Thickness", 1)
+    initProp("healthBarOutline", "Color", Color3.new(0, 0, 0))
+    initProp("healthBarOutline", "Filled", true)
+    initProp("healthBarOutline", "Visible", false)
+    initProp("healthBarOutline", "ZIndex", 1)
+    
+    initProp("healthBar", "Thickness", 1)
+    initProp("healthBar", "Color", Color3.new(0, 1, 0))
+    initProp("healthBar", "Filled", true)
+    initProp("healthBar", "Visible", false)
+    initProp("healthBar", "ZIndex", 2)
+
+    initProp("nameText", "Text", player.DisplayName or player.Name)
+    initProp("nameText", "Size", 16)
+    initProp("nameText", "Color", Color3.new(1, 1, 1))
+    initProp("nameText", "Center", true)
+    initProp("nameText", "Outline", true)
+    initProp("nameText", "Visible", false)
+    initProp("nameText", "ZIndex", 3)
+    
+    initProp("toolText", "Text", "")
+    initProp("toolText", "Size", 14)
+    initProp("toolText", "Color", Color3.fromRGB(255, 255, 255))
+    initProp("toolText", "Center", true)
+    initProp("toolText", "Outline", true)
+    initProp("toolText", "Visible", false)
+    initProp("toolText", "ZIndex", 3)
+
+    espObjects[player] = esp
+end
+
+local function removeESP(player)
+    if espObjects[player] then
+        for key, drawing in pairs(espObjects[player]) do
+            if key == "highlight" then
+                if drawing then drawing:Destroy() end
+            elseif key ~= "_cache" then
+                drawing:Remove()
+            end
+        end
+        espObjects[player] = nil
+    end
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    createESP(player)
+end
+Players.PlayerAdded:Connect(createESP)
+Players.PlayerRemoving:Connect(removeESP)
+
+Players.PlayerRemoving:Connect(function(player)
+    thugCache[player] = nil
+    if currentAimbotTarget == player then
+        currentAimbotTarget = nil
+    end
+end)
+
+-- Highly optimized ESP & Aimbot Loop
+local function getCharCache(player, esp)
+    local char = player.Character
+    if not char then
+        esp.charCache = nil
+        return nil, nil, nil
+    end
+    
+    if esp.charCache and esp.charCache.char == char then
+        return esp.charCache.hrp, esp.charCache.head, esp.charCache.humanoid
+    end
+    
+    esp.charCache = {
+        char = char,
+        hrp = char:FindFirstChild("HumanoidRootPart"),
+        head = char:FindFirstChild("Head"),
+        humanoid = char:FindFirstChildOfClass("Humanoid")
+    }
+    return esp.charCache.hrp, esp.charCache.head, esp.charCache.humanoid
+end
+
+local math_floor = math.floor
+
+local renderSteppedConn
+renderSteppedConn = RunService.RenderStepped:Connect(function()
+    if isUnloaded then return end
+    
+    -- Aimbot Lock Logic
+    if aimbotEnabled and aimbotHolding and currentAimbotTarget then
+        local targetChar = currentAimbotTarget.Character
+        if targetChar then
+            local targetPart = targetChar:FindFirstChild(aimbotTargetPart)
+            local humanoid = targetChar:FindFirstChildOfClass("Humanoid")
+            local hrp = targetChar:FindFirstChild("HumanoidRootPart")
+            if targetPart and hrp and humanoid and humanoid.Health > 0 then
+                local camPos = Camera.CFrame.Position
+                local distance = (camPos - hrp.Position).Magnitude
+                if distance <= espRenderDistance then
+                    local targetPos = targetPart.Position
+                    local newCFrame = CFrame.new(camPos, targetPos)
+                    if aimbotSmoothness > 1 then
+                        Camera.CFrame = Camera.CFrame:Lerp(newCFrame, 1 / aimbotSmoothness)
+                    else
+                        Camera.CFrame = newCFrame
+                    end
+                else
+                    currentAimbotTarget = nil -- Target went out of render distance
+                end
+            else
+                currentAimbotTarget = nil
+            end
+        else
+            currentAimbotTarget = nil
+        end
+    end
+
+    local camCFramePos = Camera.CFrame.Position
+    
+    for player, esp in pairs(espObjects) do
+        
+        local function setProp(objName, prop, value)
+            if esp._cache[objName][prop] ~= value then
+                esp._cache[objName][prop] = value
+                esp[objName][prop] = value
+            end
+        end
+        
+        local function hideESP()
+            setProp("boxOutline", "Visible", false)
+            setProp("box", "Visible", false)
+            setProp("healthBarOutline", "Visible", false)
+            setProp("healthBar", "Visible", false)
+            setProp("nameText", "Visible", false)
+            setProp("toolText", "Visible", false)
+        end
+
+        if not espEnabled then
+            hideESP()
+            if esp.highlight then esp.highlight.Enabled = false end
+            continue
+        end
+
+        local hrp, head, humanoid = getCharCache(player, esp)
+        
+        if hrp and head and humanoid and humanoid.Health > 0 then
+            
+            -- Hitsound Logic (Filtered to local player hits)
+            if esp.lastHealth and humanoid.Health < esp.lastHealth then
+                if hitsoundEnabled then
+                    local isAttacking = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) or (tick() - lastClickTime < 0.5)
+                    local isAimbotTarget = (currentAimbotTarget == player)
+                    
+                    if isAttacking or isAimbotTarget then
+                        task.spawn(function()
+                            local sound = Instance.new("Sound")
+                            sound.SoundId = hitsoundId
+                            sound.Volume = hitsoundVolume
+                            sound.Parent = CoreGui
+                            sound:Play()
+                            task.wait(2)
+                            sound:Destroy()
+                        end)
+                    end
+                end
+            end
+            esp.lastHealth = humanoid.Health
+            
+            -- Distance Check Optimization
+            local distance = (camCFramePos - hrp.Position).Magnitude
+            if distance > espRenderDistance then
+                hideESP()
+                if esp.highlight then esp.highlight.Enabled = false end
+                continue
+            end
+            
+            -- Highlight / Outline ESP Logic
+            if espOutlineEnabled then
+                if not esp.highlight or esp.highlight.Parent ~= esp.charCache.char then
+                    if esp.highlight then esp.highlight:Destroy() end
+                    local hl = Instance.new("Highlight")
+                    hl.FillTransparency = 1
+                    hl.OutlineColor = Color3.new(1, 1, 1)
+                    hl.OutlineTransparency = 0
+                    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    hl.Parent = esp.charCache.char
+                    esp.highlight = hl
+                end
+                if not esp.highlight.Enabled then
+                    esp.highlight.Enabled = true
+                end
+            else
+                if esp.highlight and esp.highlight.Enabled then
+                    esp.highlight.Enabled = false
+                end
+            end
+            
+            -- Only 2 viewport calls instead of 3 to massively reduce C++ bridge lag
+            local topVector, onScreen = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0))
+            
+            if onScreen then
+                local bottomVector = Camera:WorldToViewportPoint(hrp.Position - Vector3.new(0, 3, 0))
+                
+                local boxHeight = math_floor(bottomVector.Y - topVector.Y)
+                local boxWidth = math_floor(boxHeight / 2)
+                
+                local boxPos = Vector2.new(math_floor(topVector.X - boxWidth / 2), math_floor(topVector.Y))
+                local boxSize = Vector2.new(boxWidth, boxHeight)
+                
+                setProp("boxOutline", "Position", boxPos)
+                setProp("boxOutline", "Size", boxSize)
+                setProp("box", "Position", boxPos)
+                setProp("box", "Size", boxSize)
+                
+                local healthPercent = humanoid.Health / humanoid.MaxHealth
+                local healthBarWidth = 2
+                local healthBarHeight = math_floor(boxHeight * healthPercent)
+                local healthBarOffset = 5
+                
+                local hbOutPos = Vector2.new(boxPos.X - healthBarOffset - healthBarWidth, boxPos.Y - 1)
+                local hbOutSize = Vector2.new(healthBarWidth + 2, boxHeight + 2)
+                setProp("healthBarOutline", "Position", hbOutPos)
+                setProp("healthBarOutline", "Size", hbOutSize)
+                
+                local hbPos = Vector2.new(boxPos.X - healthBarOffset - healthBarWidth + 1, boxPos.Y + boxHeight - healthBarHeight)
+                local hbSize = Vector2.new(healthBarWidth, healthBarHeight)
+                setProp("healthBar", "Position", hbPos)
+                setProp("healthBar", "Size", hbSize)
+                
+                local hbColor = Color3.fromHSV(healthPercent * 0.3, 1, 1)
+                setProp("healthBar", "Color", hbColor)
+
+                local namePos = Vector2.new(math_floor(topVector.X), math_floor(topVector.Y - 18))
+                setProp("nameText", "Position", namePos)
+                
+                local equippedTool = esp.charCache.char:FindFirstChildOfClass("Tool")
+                local toolName = equippedTool and equippedTool.Name or "None"
+                setProp("toolText", "Text", toolName)
+                
+                local toolPos = Vector2.new(math_floor(topVector.X), math_floor(bottomVector.Y + 2))
+                setProp("toolText", "Position", toolPos)
+                
+                -- Component Toggles
+                if espBoxEnabled then
+                    setProp("boxOutline", "Visible", true)
+                    setProp("box", "Visible", true)
+                else
+                    setProp("boxOutline", "Visible", false)
+                    setProp("box", "Visible", false)
+                end
+                
+                if espHealthEnabled then
+                    setProp("healthBarOutline", "Visible", true)
+                    setProp("healthBar", "Visible", true)
+                else
+                    setProp("healthBarOutline", "Visible", false)
+                    setProp("healthBar", "Visible", false)
+                end
+                
+                if espNameEnabled then
+                    setProp("nameText", "Visible", true)
+                else
+                    setProp("nameText", "Visible", false)
+                end
+                
+                if espWeaponEnabled then
+                    setProp("toolText", "Visible", true)
+                else
+                    setProp("toolText", "Visible", false)
+                end
+            else
+                hideESP()
+            end
+        else
+            hideESP()
+            if esp.highlight then esp.highlight.Enabled = false end
+        end
+    end
+end)
+
+-- =========================================
+-- CFrame Fly & Orbit Loops
+-- =========================================
+local flyConn
+local function toggleFly(state)
+    flyEnabled = state
+    if flyEnabled then
+        if not flyConn then
+            flyConn = RunService.Stepped:Connect(function(_, deltaTime)
+                if not flyEnabled or isUnloaded then return end
+                
+                local char = LocalPlayer.Character
+                if not char then return end
+                local hrp = char:FindFirstChild("HumanoidRootPart")
+                local humanoid = char:FindFirstChildOfClass("Humanoid")
+                if not hrp or not humanoid then return end
+                
+                hrp.Velocity = Vector3.zero
+                hrp.RotVelocity = Vector3.zero
+                
+                local camCFrame = Camera.CFrame
+                local forward = camCFrame.LookVector
+                local right = camCFrame.RightVector
+                local up = Vector3.new(0, 1, 0)
+                
+                local moveVector = Vector3.new(0, 0, 0)
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveVector = moveVector + forward end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveVector = moveVector - forward end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveVector = moveVector - right end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveVector = moveVector + right end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveVector = moveVector + up end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveVector = moveVector - up end
+                
+                if moveVector.Magnitude > 0 then
+                    moveVector = moveVector.Unit
+                end
+                
+                local newPos = hrp.CFrame.Position + (moveVector * flySpeed * deltaTime)
+                hrp.CFrame = CFrame.new(newPos, newPos + camCFrame.LookVector)
+            end)
+        end
+    else
+        if flyConn then
+            flyConn:Disconnect()
+            flyConn = nil
+        end
+    end
+end
+
+local orbitConn
+orbitConn = RunService.Stepped:Connect(function(_, deltaTime)
+    if isUnloaded then return end
+    if orbitEnabled and orbitTargetName ~= "None" then
+        local targetPlayer = Players:FindFirstChild(orbitTargetName)
+        if targetPlayer and targetPlayer.Character and LocalPlayer.Character then
+            local targetHRP = targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local myHRP = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if targetHRP and myHRP then
+                -- Disable standard gravity while orbiting
+                myHRP.Velocity = Vector3.zero
+                myHRP.RotVelocity = Vector3.zero
+                
+                local angle = tick() * orbitSpeed
+                local offsetX = math.cos(angle) * orbitRadius
+                local offsetZ = math.sin(angle) * orbitRadius
+                
+                local newPos = targetHRP.Position + Vector3.new(offsetX, orbitHeight, offsetZ)
+                -- Make character look at the target while orbiting
+                myHRP.CFrame = CFrame.new(newPos, targetHRP.Position)
+            end
+        end
+    end
+end)
+
+-- =========================================
+-- NoClip (Walk through walls)
+-- =========================================
+local wasNoclip = false
+local steppedConn
+steppedConn = RunService.Stepped:Connect(function()
+    if isUnloaded then return end
+    if noclipEnabled and LocalPlayer.Character then
+        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+        wasNoclip = true
+    elseif wasNoclip and LocalPlayer.Character then
+        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                if part.Name == "HumanoidRootPart" or part.Name == "Torso" or part.Name == "UpperTorso" or part.Name == "LowerTorso" or part.Name == "Head" then
+                    part.CanCollide = true
+                end
+            end
+        end
+        wasNoclip = false
+    end
+end)
+
+-- =========================================
+-- Force Emotes
+-- =========================================
+local function forceEmote(emoteName)
+    local char = LocalPlayer.Character
+    if not char then return end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local animate = char:FindFirstChild("Animate")
+    if not humanoid or not animate then return end
+    
+    local emoteFolder = animate:FindFirstChild(emoteName)
+    if emoteFolder then
+        local animation = emoteFolder:FindFirstChildOfClass("Animation")
+        if animation then
+            local animator = humanoid:FindFirstChildOfClass("Animator") or humanoid
+            local track = animator:LoadAnimation(animation)
+            track:Play()
+        end
+    end
+end
+
+
+-- =========================================
+-- Custom HUD (Keybinds, YNW Thugs List & Watermark)
+-- =========================================
+
+-- Watermark
+local watermarkYNW = Drawing.new("Text")
+watermarkYNW.Text = "YNW "
+watermarkYNW.Size = 32
+watermarkYNW.Color = Color3.fromRGB(255, 50, 50)
+watermarkYNW.Outline = true
+watermarkYNW.Visible = true
+table.insert(extraDrawings, watermarkYNW)
+
+local watermarkRest = Drawing.new("Text")
+watermarkRest.Text = "EDGAR SCRIPT"
+watermarkRest.Size = 20
+watermarkRest.Color = Color3.fromRGB(255, 255, 255)
+watermarkRest.Outline = true
+watermarkRest.Visible = true
+table.insert(extraDrawings, watermarkRest)
+
+-- Keybinds List
+local keybindList = {
+    title = Drawing.new("Text"),
+    noclip = Drawing.new("Text"),
+    esp = Drawing.new("Text"),
+    fly = Drawing.new("Text"),
+    aimbot = Drawing.new("Text"),
+    orbit = Drawing.new("Text")
+}
+table.insert(extraDrawings, keybindList.title)
+table.insert(extraDrawings, keybindList.noclip)
+table.insert(extraDrawings, keybindList.esp)
+table.insert(extraDrawings, keybindList.fly)
+table.insert(extraDrawings, keybindList.aimbot)
+table.insert(extraDrawings, keybindList.orbit)
+
+keybindList.title.Text = "ACTIVE MODULES"
+keybindList.title.Size = 18
+keybindList.title.Color = Color3.fromRGB(85, 170, 255)
+keybindList.title.Outline = true
+keybindList.title.Visible = true
+
+for _, item in pairs({"noclip", "esp", "fly", "aimbot", "orbit"}) do
+    keybindList[item].Size = 16
+    keybindList[item].Outline = true
+    keybindList[item].Visible = true
+end
+
+-- YNW Thugs List
+local ynwTitle = Drawing.new("Text")
+ynwTitle.Text = "[ YNW THUGS IN SERVER ]"
+ynwTitle.Size = 18
+ynwTitle.Color = Color3.fromRGB(255, 50, 50)
+ynwTitle.Outline = true
+ynwTitle.Visible = true
+table.insert(extraDrawings, ynwTitle)
+
+local ynwDrawings = {}
+for i = 1, 10 do
+    local text = Drawing.new("Text")
+    text.Size = 16
+    text.Color = Color3.new(1, 1, 1)
+    text.Outline = true
+    text.Visible = false
+    table.insert(ynwDrawings, text)
+    table.insert(extraDrawings, text)
+end
+
+
+-- Master Unload Function
+local keyInputConn
+local keyReleaseConn
+local hudSteppedConn
+
+local function unloadScript()
+    if isUnloaded then return end
+    isUnloaded = true
+    
+    Library:Unload()
+    if renderSteppedConn then renderSteppedConn:Disconnect() end
+    if steppedConn then steppedConn:Disconnect() end
+    if flyConn then flyConn:Disconnect() end
+    if orbitConn then orbitConn:Disconnect() end
+    if hudSteppedConn then hudSteppedConn:Disconnect() end
+    if keyInputConn then keyInputConn:Disconnect() end
+    if keyReleaseConn then keyReleaseConn:Disconnect() end
+    
+    espEnabled = false
+    noclipEnabled = false
+    aimbotEnabled = false
+    orbitEnabled = false
+    toggleFly(false)
+    
+    for _, esp in pairs(espObjects) do
+        for key, drawing in pairs(esp) do
+            if key == "highlight" then
+                if drawing then drawing:Destroy() end
+            elseif key ~= "_cache" then
+                drawing:Remove()
+            end
+        end
+    end
+    espObjects = {}
+    
+    for _, drawing in pairs(extraDrawings) do
+        drawing:Remove()
+    end
+end
+
+
+-- Store a reference to the main HUD loop so we can disconnect it
+hudSteppedConn = RunService.RenderStepped:Connect(function()
+    if isUnloaded then return end
+
+    local viewport = Camera.ViewportSize
+    
+    -- Update Watermark Position to Top Right
+    local ynwWidth = (typeof(watermarkYNW.TextBounds) == "Vector2" and watermarkYNW.TextBounds.X) or 75
+    local restWidth = (typeof(watermarkRest.TextBounds) == "Vector2" and watermarkRest.TextBounds.X) or 130
+    local startX = viewport.X - (ynwWidth + restWidth) - 20
+    
+    watermarkYNW.Position = Vector2.new(startX, 20)
+    watermarkRest.Position = Vector2.new(startX + ynwWidth, 20 + 12)
+    
+    if Library and Library.colors and Library.colors.main then
+        watermarkYNW.Color = Library.colors.main
+    end
+
+    -- Update Keybinds position and text dynamically
+    keybindList.title.Position = Vector2.new(20, viewport.Y / 2 - 80)
+    
+    local ncKeyName = noclipBind and noclipBind.Name or "None"
+    keybindList.noclip.Text = "[" .. ncKeyName .. "] NoClip: " .. (noclipEnabled and "ON" or "OFF")
+    keybindList.noclip.Color = noclipEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+    keybindList.noclip.Position = Vector2.new(20, viewport.Y / 2 - 60)
+    
+    keybindList.esp.Text = "ESP: " .. (espEnabled and "ON" or "OFF")
+    keybindList.esp.Color = espEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+    keybindList.esp.Position = Vector2.new(20, viewport.Y / 2 - 44)
+
+    local fKeyName = flyBind and flyBind.Name or "None"
+    keybindList.fly.Text = "[" .. fKeyName .. "] CFrame Fly: " .. (flyEnabled and "ON" or "OFF")
+    keybindList.fly.Color = flyEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+    keybindList.fly.Position = Vector2.new(20, viewport.Y / 2 - 28)
+
+    local aimKeyName = aimbotBind and aimbotBind.Name or "None"
+    keybindList.aimbot.Text = "[" .. aimKeyName .. "] Lock: " .. (aimbotEnabled and "ON" or "OFF") .. (aimbotHolding and " [LOCKED]" or "")
+    keybindList.aimbot.Color = aimbotEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+    keybindList.aimbot.Position = Vector2.new(20, viewport.Y / 2 - 12)
+
+    keybindList.orbit.Text = "[Orbit] " .. orbitTargetName .. ": " .. (orbitEnabled and "ON" or "OFF")
+    keybindList.orbit.Color = orbitEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+    keybindList.orbit.Position = Vector2.new(20, viewport.Y / 2 + 4)
+    
+    -- Update YNW Thugs List
+    ynwTitle.Position = Vector2.new(viewport.X - 250, viewport.Y / 2 - 50)
+    
+    local offset = 20
+    local drawIndex = 1
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if isPlayerThug(player) and drawIndex <= #ynwDrawings then
+            local textDrawing = ynwDrawings[drawIndex]
+            textDrawing.Text = "- " .. player.Name .. " (" .. player.DisplayName .. ")"
+            textDrawing.Position = Vector2.new(viewport.X - 250, viewport.Y / 2 - 50 + offset)
+            textDrawing.Visible = true
+            offset = offset + 18
+            drawIndex = drawIndex + 1
+        end
+    end
+    
+    for i = drawIndex, #ynwDrawings do
+        ynwDrawings[i].Visible = false
+    end
+end)
+
+
+-- =========================================
+-- UI Setup (Pepsi)
+-- =========================================
+
+local Window = Library:CreateWindow({
+    Name = "YNWEDGARS Hub"
+})
+
+-- Visuals
+local VisualsTab = Window:CreateTab({Name = "Visuals"})
+local VisualsSection = VisualsTab:CreateSection({Name = "ESP Options", Side = "Left"})
+VisualsSection:AddToggle({Name = "Master ESP Toggle", Value = false, Callback = function(s) espEnabled = s end})
+VisualsSection:AddToggle({ Name = "Box ESP", Value = true, Callback = function(s) espBoxEnabled = s end })
+VisualsSection:AddToggle({ Name = "Name ESP", Value = true, Callback = function(s) espNameEnabled = s end })
+VisualsSection:AddToggle({ Name = "Health ESP", Value = true, Callback = function(s) espHealthEnabled = s end })
+VisualsSection:AddToggle({ Name = "Weapon ESP", Value = true, Callback = function(s) espWeaponEnabled = s end })
+VisualsSection:AddToggle({ Name = "Outline / Highlight", Value = false, Callback = function(s) espOutlineEnabled = s end })
+
+VisualsSection:AddSlider({Name = "Render Distance", Value = 1500, Min = 50, Max = 10000, Callback = function(v) espRenderDistance = v end})
+
+-- Combat Tab
+local CombatTab = Window:CreateTab({Name = "Combat"})
+local AimbotSection = CombatTab:CreateSection({Name = "Independent Aimbot Lock", Side = "Left"})
+
+local aimbotToggle = AimbotSection:AddToggle({Name = "Aimbot Enabled", Value = false, Callback = function(s) aimbotEnabled = s end})
+AimbotSection:AddKeybind({Name = "Lock Keybind (Hold)", Value = aimbotBind, Callback = function(k) aimbotBind = k end})
+AimbotSection:AddDropdown({Name = "Target Part", Value = "Head", List = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}, Callback = function(v) aimbotTargetPart = v end})
+AimbotSection:AddSlider({Name = "Smoothness", Value = 1, Min = 1, Max = 50, Callback = function(v) aimbotSmoothness = v end})
+
+local OrbitSection = CombatTab:CreateSection({Name = "Player Orbit (!)", Side = "Right"})
+local orbitToggle = OrbitSection:AddToggle({Name = "Orbit Enabled (!)", Value = false, Callback = function(s) orbitEnabled = s end})
+
+local function getPlayerNames()
+    local names = {"None"}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(names, p.Name) end
+    end
+    return names
+end
+
+local orbitDropdown = OrbitSection:AddDropdown({Name = "Orbit Target", Value = "None", List = getPlayerNames(), Callback = function(v) orbitTargetName = v end})
+
+Players.PlayerAdded:Connect(function()
+    if orbitDropdown and orbitDropdown.UpdateList then orbitDropdown:UpdateList(getPlayerNames()) end
+end)
+Players.PlayerRemoving:Connect(function()
+    if orbitDropdown and orbitDropdown.UpdateList then orbitDropdown:UpdateList(getPlayerNames()) end
+end)
+
+OrbitSection:AddSlider({Name = "Orbit Speed", Value = 5, Min = 1, Max = 30, Callback = function(v) orbitSpeed = v end})
+OrbitSection:AddSlider({Name = "Orbit Radius", Value = 10, Min = 3, Max = 50, Callback = function(v) orbitRadius = v end})
+OrbitSection:AddSlider({Name = "Orbit Height", Value = 0, Min = -20, Max = 20, Callback = function(v) orbitHeight = v end})
+
+local HitsoundSection = CombatTab:CreateSection({Name = "Hitsound", Side = "Right"})
+HitsoundSection:AddToggle({Name = "Hitsound Enabled", Value = false, Callback = function(s) hitsoundEnabled = s end})
+HitsoundSection:AddSlider({Name = "Volume", Value = 1, Min = 1, Max = 10, Callback = function(v) hitsoundVolume = v end})
+
+-- Movement
+local MovementTab = Window:CreateTab({Name = "Movement"})
+local MovementSection = MovementTab:CreateSection({Name = "Movement", Side = "Left"})
+local noclipToggle = MovementSection:AddToggle({Name = "NoClip", Value = false, Callback = function(s) noclipEnabled = s end})
+MovementSection:AddKeybind({Name = "NoClip Rebind", Value = noclipBind, Callback = function(k) noclipBind = k end})
+
+local flyToggle = MovementSection:AddToggle({Name = "CFrame Fly", Value = false, Callback = function(s) toggleFly(s) end})
+MovementSection:AddKeybind({Name = "Fly Rebind", Value = flyBind, Callback = function(k) flyBind = k end})
+MovementSection:AddSlider({Name = "Fly Speed", Value = 50, Min = 10, Max = 200, Callback = function(v) flySpeed = v end})
+
+-- Handle Binds Natively using dynamic variables
+keyInputConn = UserInputService.InputBegan:Connect(function(input, gpe)
+    if not gpe and not isUnloaded then
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            lastClickTime = tick()
+        end
+        
+        if input.KeyCode == noclipBind then
+            noclipEnabled = not noclipEnabled
+            if noclipToggle and noclipToggle.Set then noclipToggle:Set(noclipEnabled) end
+        elseif input.KeyCode == flyBind then
+            flyEnabled = not flyEnabled
+            toggleFly(flyEnabled)
+            if flyToggle and flyToggle.Set then flyToggle:Set(flyEnabled) end
+        elseif input.KeyCode == aimbotBind and aimbotEnabled then
+            aimbotHolding = true
+            currentAimbotTarget = getClosestPlayerToMouse()
+        end
+    end
+end)
+
+keyReleaseConn = UserInputService.InputEnded:Connect(function(input, gpe)
+    if not gpe and not isUnloaded then
+        if input.KeyCode == aimbotBind then
+            aimbotHolding = false
+            currentAimbotTarget = nil
+        end
+    end
+end)
+
+-- Emotes
+local EmotesTab = Window:CreateTab({Name = "Emotes"})
+local EmotesSection = EmotesTab:CreateSection({Name = "Default Emotes", Side = "Left"})
+EmotesSection:AddButton({Name = "Dance", Callback = function() forceEmote("dance") end})
+EmotesSection:AddButton({Name = "Cheer", Callback = function() forceEmote("cheer") end})
+EmotesSection:AddButton({Name = "Wave", Callback = function() forceEmote("wave") end})
+EmotesSection:AddButton({Name = "Laugh", Callback = function() forceEmote("laugh") end})
+EmotesSection:AddButton({Name = "Point", Callback = function() forceEmote("point") end})
+
+-- Settings / Unload
+local SettingsTab = Window:CreateTab({Name = "Settings"})
+local SettingsSection = SettingsTab:CreateSection({Name = "System", Side = "Left"})
+SettingsSection:AddButton({Name = "Panic Unload Script", Callback = function() unloadScript() end})
+
+-- Add the built-in Pepsi designer/configurer
+Window:CreateDesigner({
+    Background = "rbxassetid://13337",
+    Image = "rbxassetid://7483871523",
+    Info = "YNWEDGARS Configuration",
+    Credit = true
+})
